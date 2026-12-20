@@ -139,10 +139,10 @@ describe('buildSearchStyleCss', () => {
     expect(css).toContain('[data-bui-search-grid="true"] > *');
     expect(css).toContain('[data-bui-search-ad="true"]');
     expect(css).toContain('[data-bui-search-hidden-header="true"]');
-    expect(css).toContain('.search-header .i_wrapper');
-    expect(css).toContain('.search-layout .i_wrapper');
+    expect(css).toContain(':not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions)');
+    expect(css).toContain('.search-layout .search-conditions');
     expect(css).toContain('padding-left: 40px !important');
-    expect(css).toContain('padding: 10px 22px !important');
+    expect(css).toContain('padding: 10px 20px !important');
     expect(css).toContain('em.keyword');
     expect(css).toContain('color: var(--bui-accent) !important');
   });

@@ -188,12 +188,12 @@ ${S} .search-layout .search-page-wrapper,
 ${S} .search-layout .search-page,
 ${S} .search-layout .search-all-list,
 ${S} .search-layout .search-page-video,
-${S} .search-layout .i_wrapper,
-${S} .search-header .i_wrapper,
+${S} .search-layout .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
+${S} .search-header .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
 ${S} .search-content .search-page-wrapper,
-${S} .search-content .i_wrapper,
-${S} .search-page-wrapper .i_wrapper,
-${S} .search-page .i_wrapper {
+${S} .search-content .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
+${S} .search-page-wrapper .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
+${S} .search-page .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions) {
   width: 100% !important;
   max-width: none !important;
   margin-left: 0 !important;
@@ -219,12 +219,12 @@ ${S} .search-page .i_wrapper {
   ${S} .search-layout .search-page,
   ${S} .search-layout .search-all-list,
   ${S} .search-layout .search-page-video,
-  ${S} .search-layout .i_wrapper,
-  ${S} .search-header .i_wrapper,
+  ${S} .search-layout .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
+  ${S} .search-header .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
   ${S} .search-content .search-page-wrapper,
-  ${S} .search-content .i_wrapper,
-  ${S} .search-page-wrapper .i_wrapper,
-  ${S} .search-page .i_wrapper {
+  ${S} .search-content .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
+  ${S} .search-page-wrapper .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions),
+  ${S} .search-page .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions) {
     max-width: none !important;
     padding-left: 0 !important;
     padding-right: 0 !important;
@@ -267,14 +267,16 @@ ${S} .search-header {
 }
 
 /* ===== 2. TWO ROWS OF FROSTED FILTER CAPSULES (CATEGORY + SORT/DURATION/DATE) ===== */
-${S} .vui_tabs {
+${S} .vui_tabs,
+${S} .search-layout .vui_tabs,
+${S} .search-header .vui_tabs {
   background: var(--bui-glass-bg) !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
   -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 8px 22px !important;
+  padding: 8px 20px !important;
   margin-bottom: 10px !important;
   box-sizing: border-box !important;
 }
@@ -302,21 +304,31 @@ ${S} .vui_tabs--nav-slider {
 }
 
 ${S} .search-conditions,
+${S} .search-layout .search-conditions,
+${S} .search-header .search-conditions,
 ${S} .conditions-order,
-${S} .more-conditions {
+${S} .search-layout .conditions-order,
+${S} .search-header .conditions-order,
+${S} .more-conditions,
+${S} .search-layout .more-conditions,
+${S} .search-header .more-conditions {
   background: var(--bui-glass-bg) !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
   -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 10px 22px !important;
+  padding: 10px 20px !important;
   margin-bottom: 16px !important;
   box-sizing: border-box !important;
 }
 
 ${S} .search-conditions .conditions-order,
-${S} .search-conditions .more-conditions {
+${S} .search-layout .search-conditions .conditions-order,
+${S} .search-header .search-conditions .conditions-order,
+${S} .search-conditions .more-conditions,
+${S} .search-layout .search-conditions .more-conditions,
+${S} .search-header .search-conditions .more-conditions {
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
