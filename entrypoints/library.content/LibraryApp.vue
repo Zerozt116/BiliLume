@@ -282,6 +282,32 @@ async function refreshActiveTab() {
   }
 }
 
+const LIBRARY_HOST_HIDE_STYLE_ID = 'bui-library-host-hide';
+const LIBRARY_HOST_HIDE_CSS = `
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) #app,
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) #i_cecream,
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .bili-history,
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .history-wrap,
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .watch-later-list,
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .palette-button-wrap {
+  display: none !important;
+}
+`.trim();
+
+function ensureLibraryHostHideStyle(active: boolean) {
+  const existing = document.getElementById(LIBRARY_HOST_HIDE_STYLE_ID);
+  if (!active) {
+    existing?.remove();
+    return;
+  }
+  if (!existing) {
+    const style = document.createElement('style');
+    style.id = LIBRARY_HOST_HIDE_STYLE_ID;
+    style.textContent = LIBRARY_HOST_HIDE_CSS;
+    (document.head || document.documentElement).appendChild(style);
+  }
+}
+
 function selectTab(tab: LibraryTabId) {
   if (activeTab.value === tab) return;
   activeTab.value = tab;
@@ -289,9 +315,9 @@ function selectTab(tab: LibraryTabId) {
   cards.value = [];
   const nextPath =
     tab === 'history'
-      ? '/account/history'
+      ? '/history'
       : tab === 'favorites'
-        ? '/account/history?tab=favorites'
+        ? '/history?tab=favorites'
         : '/watchlater/#/list';
   try {
     window.history.replaceState(null, '', nextPath);
@@ -401,6 +427,7 @@ watch(
 watch(
   isLibraryActive,
   (active) => {
+    ensureLibraryHostHideStyle(active);
     if (!active) {
       nativePeek.value = false;
       activePreviewBvid.value = '';
@@ -442,6 +469,7 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   if (toastTimer) window.clearTimeout(toastTimer);
   if (searchDebounce) window.clearTimeout(searchDebounce);
+  ensureLibraryHostHideStyle(false);
   document.documentElement.removeAttribute('data-bui-library-native');
 });
 </script>

@@ -33,6 +33,8 @@ export function resolveBiliPage(urlStr: string): PageId | null {
   if (host === 'www.bilibili.com') {
     // 1. Media Library (must be checked before /list/*, note /list/watchlater is video player!)
     if (
+      path === '/history' ||
+      path.startsWith('/history/') ||
       path === '/account/history' ||
       path.startsWith('/account/history/') ||
       path === '/watchlater' ||

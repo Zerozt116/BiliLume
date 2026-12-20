@@ -13,6 +13,10 @@ import {
 
 describe('resolveInitialLibraryTab', () => {
   it('resolves history, favorites, and watchlater tabs from URL', () => {
+    expect(resolveInitialLibraryTab('https://www.bilibili.com/history')).toBe('history');
+    expect(resolveInitialLibraryTab('https://www.bilibili.com/history?tab=favorites')).toBe(
+      'favorites',
+    );
     expect(resolveInitialLibraryTab('https://www.bilibili.com/account/history')).toBe('history');
     expect(resolveInitialLibraryTab('https://www.bilibili.com/account/history?tab=favorites')).toBe(
       'favorites',

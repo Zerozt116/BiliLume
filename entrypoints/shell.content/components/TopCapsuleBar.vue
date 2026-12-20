@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
         <a
           class="bui-nav-link"
           :class="{ 'is-active': activePage === 'library' }"
-          href="https://www.bilibili.com/account/history"
+          href="https://www.bilibili.com/history"
         >
           收藏 / 历史
         </a>
@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
               </a>
               <a
                 class="bui-msg-link"
-                href="https://www.bilibili.com/account/history?tab=favorites"
+                href="https://www.bilibili.com/history?tab=favorites"
               >
                 <span>我的收藏夹</span>
                 <BuiIcon name="chevron-right" :size="14" />

@@ -299,9 +299,10 @@ html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native
   display: none !important;
 }
 
-/* Strictly scoped to media library routes (/account/history, /watchlater*) */
+/* Strictly scoped to media library routes (/history, /account/history, /watchlater*) */
 html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) #app,
 html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) #i_cecream,
+html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .bili-history,
 html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .history-wrap,
 html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .watch-later-list,
 html[data-bui-active="true"][data-bui-page="library"]:not([data-bui-library-native="true"]) .palette-button-wrap {

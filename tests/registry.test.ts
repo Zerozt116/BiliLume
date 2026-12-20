@@ -10,6 +10,8 @@ describe('resolveBiliPage', () => {
   });
 
   it('resolves media library routes without colliding with watchlater video player', () => {
+    expect(resolveBiliPage('https://www.bilibili.com/history')).toBe('library');
+    expect(resolveBiliPage('https://www.bilibili.com/history?tab=favorites')).toBe('library');
     expect(resolveBiliPage('https://www.bilibili.com/account/history')).toBe('library');
     expect(resolveBiliPage('https://www.bilibili.com/account/history?tab=video')).toBe('library');
     expect(resolveBiliPage('https://www.bilibili.com/watchlater/#/list')).toBe('library');
