@@ -124,7 +124,7 @@ export function untagVideoDomStructure(doc: Document = document): void {
 }
 
 /**
- * Generates the scoped CSS for Phase 3 Video Playback Page (/video/* and /list/*).
+ * Generates the scoped CSS for Video Playback Page (/video/* and /list/*).
  * Preserves 100% of native bpx-player geometry, resize math, and event handlers.
  */
 export function buildVideoStyleCss(): string {

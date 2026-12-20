@@ -4,12 +4,35 @@
   "private": true,
   "type": "module",
   "description": "BiliLume — 浮光毛玻璃 + 三段式顶部胶囊 + OKLCH 自定义主题色 Bilibili 界面美化浏览器扩展",
+  "license": "MIT",
+  "author": "Tiu (@Zerozt116)",
+  "homepage": "https://github.com/Zerozt116/BiliLume#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zerozt116/BiliLume.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Zerozt116/BiliLume/issues"
+  },
+  "keywords": [
+    "bilibili",
+    "browser-extension",
+    "chrome-extension",
+    "firefox-addon",
+    "wxt",
+    "vue3",
+    "frosted-glass",
+    "oklch",
+    "theme",
+    "manifest-v3"
+  ],
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
     "build": "wxt build",
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
     "compile": "vue-tsc --noEmit",
     "test": "vitest run",
     "postinstall": "wxt prepare"

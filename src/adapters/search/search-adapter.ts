@@ -152,7 +152,7 @@ export function untagSearchDomStructure(doc: Document = document): void {
 }
 
 /**
- * Generates scoped CSS for Phase 4 Search Page (search.bilibili.com/*).
+ * Generates scoped CSS for Search Page (search.bilibili.com/*).
  * Preserves .search-header (so .vui_tabs and .search-conditions stay intact) while hiding
  * the duplicate native .search-input bar.
  */

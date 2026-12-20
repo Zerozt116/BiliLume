@@ -9,6 +9,9 @@ import {
 export default defineConfig({
   outDir: 'dist',
   modules: ['@wxt-dev/module-vue'],
+  zip: {
+    excludeSources: ['docs/**'],
+  },
   manifest: {
     name: BRAND_MANIFEST_NAME,
     short_name: BRAND_NAME_EN,

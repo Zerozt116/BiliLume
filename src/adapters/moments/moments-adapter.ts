@@ -117,7 +117,7 @@ export function untagMomentsDomStructure(doc: Document = document): void {
 }
 
 /**
- * Generates scoped CSS for Phase 4 Moments Page (t.bilibili.com/*).
+ * Generates scoped CSS for Moments Page (t.bilibili.com/*).
  * Preserves 100% of native Vue VDOM nodes, UP quick-filter, tabs, and inline comments.
  */
 export function buildMomentsStyleCss(): string {
