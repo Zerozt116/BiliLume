@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../src/adapters/registry';
 import BuiIcon from '../../src/components/BuiIcon.vue';
+import BuiLogo from '../../src/components/BuiLogo.vue';
 import { updateSettings, useSettingsStore } from '../../src/stores/settings';
 import { normalizeHex, type PresetId, type ThemeMode } from '../../src/stores/settings-schema';
 import { PRESET_THEMES } from '../../src/theme/presets';
@@ -9,6 +10,7 @@ import { deriveThemePalette, resolveColorMode, resolveSeedHex } from '../../src/
 
 const { settings } = useSettingsStore();
 const hexDraft = ref(settings.value.theme.customAccentHex);
+const hexFocused = ref(false);
 const systemDark = ref(
   typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-color-scheme: dark)').matches,
@@ -19,7 +21,9 @@ const pageEntries = Object.entries(PAGE_LABELS) as Array<[PageId, string]>;
 watch(
   () => settings.value.theme.customAccentHex,
   (v) => {
-    hexDraft.value = v;
+    if (!hexFocused.value) {
+      hexDraft.value = v;
+    }
   },
 );
 
@@ -62,8 +66,24 @@ function onColorInput(e: Event) {
 }
 
 function onHexInput() {
-  const normalized = normalizeHex(hexDraft.value);
+  const raw = hexDraft.value.trim();
+  if (!/^(?:#)?[0-9a-fA-F]{6}$/.test(raw)) return;
+  const normalized = normalizeHex(raw);
   if (!normalized) return;
+  void updateSettings((d) => {
+    d.theme.colorSource = 'custom';
+    d.theme.customAccentHex = normalized;
+  });
+}
+
+function commitHexInput(isBlur = false) {
+  if (isBlur) hexFocused.value = false;
+  const normalized = normalizeHex(hexDraft.value);
+  if (!normalized) {
+    if (isBlur) hexDraft.value = settings.value.theme.customAccentHex;
+    return;
+  }
+  hexDraft.value = normalized;
   void updateSettings((d) => {
     d.theme.colorSource = 'custom';
     d.theme.customAccentHex = normalized;
@@ -81,16 +101,17 @@ function togglePage(id: PageId) {
   <div class="popup-wrap" :style="popupStyleVars">
     <div class="popup-head">
       <div class="popup-brand">
-        <span class="popup-logo">
-          <BuiIcon name="bili" :size="15" />
-        </span>
-        <span>BiliGlass</span>
+        <BuiLogo :size="26" variant="badge" />
+        <div class="popup-brand-title">
+          <span>BiliLume</span>
+          <span class="popup-brand-sub">浮光</span>
+        </div>
       </div>
       <button
         type="button"
         class="popup-toggle"
         :class="{ 'is-on': settings.enabled }"
-        title="全局启用 / 关闭 BiliGlass"
+        title="全局启用 / 关闭 BiliLume（浮光）"
         @click="toggleMaster"
       />
     </div>
@@ -153,7 +174,11 @@ function togglePage(id: PageId) {
           class="popup-hex"
           placeholder="#FB7299"
           maxlength="7"
+          @focus="hexFocused = true"
           @input="onHexInput"
+          @change="commitHexInput(false)"
+          @blur="commitHexInput(true)"
+          @keydown.enter.prevent="commitHexInput(false)"
         />
       </div>
     </div>

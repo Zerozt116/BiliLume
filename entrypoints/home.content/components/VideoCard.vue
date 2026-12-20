@@ -1,8 +1,8 @@
 <script lang="ts">
-import type { VideoPreviewData } from '../../../src/utils/bg-proxy';
+import { createPreviewDataCache } from '../../../src/utils/preview-cache';
 
-// Shared in-memory preview URL cache across cards for instant 0ms re-hover playback
-const previewUrlCache = new Map<string, VideoPreviewData>();
+// Bounded TTL + LRU preview URL cache across cards for instant re-hover playback
+const previewUrlCache = createPreviewDataCache();
 </script>
 
 <script setup lang="ts">
@@ -14,7 +14,7 @@ import {
   type HomeVideoCard,
 } from '../../../src/adapters/home/feed';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
-import type { BgProxyRequest, BgProxyResponse } from '../../../src/utils/bg-proxy';
+import type { BgProxyRequest, BgProxyResponse, VideoPreviewData } from '../../../src/utils/bg-proxy';
 
 const props = defineProps<{
   card: HomeVideoCard;
@@ -169,6 +169,7 @@ function onVideoError() {
       }
     });
   } else {
+    if (props.card.bvid) previewUrlCache.delete(props.card.bvid);
     isLoadingPreview.value = false;
     videoPlaying.value = false;
   }

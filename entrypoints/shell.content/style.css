@@ -48,20 +48,31 @@
   gap: 14px;
 }
 
-/* Single-layer backdrop-filter ONLY on top-level capsules, popovers & drawer */
+/* Single-layer backdrop-filter via ::before so child popovers are NOT clipped by a parent Backdrop Root */
 .bui-glass-capsule {
+  position: relative;
+  z-index: 0;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 5px 8px;
   border-radius: 999px;
+  color: var(--bui-text-1);
+}
+
+.bui-glass-capsule::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--bui-glass-bg);
   backdrop-filter: blur(var(--bui-glass-blur));
   -webkit-backdrop-filter: blur(var(--bui-glass-blur));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
-  color: var(--bui-text-1);
+  pointer-events: none;
 }
 
 .bui-brand {
@@ -81,7 +92,7 @@
 
 .bui-brand:hover {
   background: var(--bui-accent-soft);
-  transform: scale(1.04);
+  transform: scale(1.06);
 }
 
 .bui-nav-link {

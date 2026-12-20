@@ -155,6 +155,19 @@ function sanitizeSavedColors(value: unknown): string[] {
   return out;
 }
 
+export function sanitizeWallpaperUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\r\n\f]/.test(trimmed)) return '';
+  if (trimmed === 'bui-local:wallpaper') return trimmed;
+  const candidate = trimmed.startsWith('http://') ? `https://${trimmed.slice(7)}` : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export function mergeSettings(partial: unknown): BiliUiSettings {
   if (!isRecord(partial)) {
     return structuredClone(DEFAULT_SETTINGS);
@@ -192,8 +205,7 @@ export function mergeSettings(partial: unknown): BiliUiSettings {
     : DEFAULT_SETTINGS.theme.wallpaper.source;
 
   const rawUrl = typeof rawWallpaper.url === 'string' ? rawWallpaper.url.trim() : '';
-  const safeWallpaperUrl =
-    rawUrl === '' || /^https?:\/\//i.test(rawUrl) || /^bui-local:/i.test(rawUrl) ? rawUrl : '';
+  const safeWallpaperUrl = sanitizeWallpaperUrl(rawUrl);
 
   return {
     version: 1,

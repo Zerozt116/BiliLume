@@ -1,5 +1,5 @@
-import { createApp, h, reactive } from 'vue';
-import { useSettingsStore } from '../../src/stores/settings';
+import { createApp, h, reactive, watch } from 'vue';
+import { syncDocumentTheme, useSettingsStore } from '../../src/stores/settings';
 import { isPlayerFullscreen } from '../../src/utils/dom';
 import App from './App.vue';
 import './style.css';
@@ -11,15 +11,17 @@ export default defineContentScript({
     '*://t.bilibili.com/*',
     '*://search.bilibili.com/*',
   ],
+  runAt: 'document_end',
   cssInjectionMode: 'ui',
   async main(ctx) {
-    const { ready } = useSettingsStore();
+    const { ready, settings, localWallpaperDataUrl } = useSettingsStore();
     await ready();
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const state = reactive({
       currentUrl: window.location.href,
       isFullscreen: isPlayerFullscreen(document),
+      isNativePeek: document.documentElement.dataset.buiNativePeek === 'true',
       systemPrefersDark: mediaQuery.matches,
     });
 
@@ -29,12 +31,15 @@ export default defineContentScript({
       zIndex: 2147483000,
       isolateEvents: true,
       onMount(container, shadow) {
-        const tokenStyle = document.createElement('style');
-        tokenStyle.id = 'bui-shadow-tokens';
-        shadow.appendChild(tokenStyle);
+        let tokenStyle = shadow.getElementById('bui-shadow-tokens') as HTMLStyleElement | null;
+        if (!tokenStyle) {
+          tokenStyle = document.createElement('style');
+          tokenStyle.id = 'bui-shadow-tokens';
+          shadow.appendChild(tokenStyle);
+        }
 
         const updateShadowTokens = (css: string) => {
-          tokenStyle.textContent = css;
+          if (tokenStyle) tokenStyle.textContent = css;
         };
 
         const app = createApp({
@@ -42,6 +47,7 @@ export default defineContentScript({
             h(App, {
               currentUrl: state.currentUrl,
               isFullscreen: state.isFullscreen,
+              isNativePeek: state.isNativePeek,
               systemPrefersDark: state.systemPrefersDark,
               updateShadowTokens,
             }),
@@ -54,37 +60,99 @@ export default defineContentScript({
       },
     });
 
-    ui.mount();
+    let mounted = false;
+    let fsRafId: number | null = null;
+
+    const syncFullscreenNow = () => {
+      state.isFullscreen = isPlayerFullscreen(document);
+    };
+
+    const scheduleFullscreenSync = () => {
+      if (fsRafId !== null) return;
+      fsRafId = window.requestAnimationFrame(() => {
+        fsRafId = null;
+        syncFullscreenNow();
+      });
+    };
+
+    const fsObserver = new MutationObserver(scheduleFullscreenSync);
+    const peekObserver = new MutationObserver(() => {
+      state.isNativePeek = document.documentElement.dataset.buiNativePeek === 'true';
+    });
+
+    const connectObservers = () => {
+      if (document.body) {
+        fsObserver.observe(document.body, {
+          attributes: true,
+          attributeFilter: ['class', 'data-screen'],
+          subtree: true,
+        });
+      }
+      peekObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-bui-native-peek'],
+      });
+    };
+
+    const disconnectObservers = () => {
+      fsObserver.disconnect();
+      peekObserver.disconnect();
+      if (fsRafId !== null) {
+        window.cancelAnimationFrame(fsRafId);
+        fsRafId = null;
+      }
+    };
+
+    const stopWatch = watch(
+      [() => state.currentUrl, () => state.systemPrefersDark, settings, localWallpaperDataUrl],
+      () => {
+        const active = syncDocumentTheme(
+          document,
+          state.currentUrl,
+          settings.value,
+          localWallpaperDataUrl.value,
+          state.systemPrefersDark,
+        );
+        if (active) {
+          syncFullscreenNow();
+          state.isNativePeek = document.documentElement.dataset.buiNativePeek === 'true';
+          if (!mounted) {
+            connectObservers();
+            ui.mount();
+            mounted = true;
+          }
+        } else {
+          disconnectObservers();
+          document.documentElement.removeAttribute('data-bui-fullscreen');
+          if (mounted) {
+            ui.remove();
+            mounted = false;
+          }
+        }
+      },
+      { immediate: true, deep: true },
+    );
 
     // SPA navigation across Isolated World via WXT built-in locationchange
     ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => {
       state.currentUrl = newUrl.href;
     });
 
-    const syncFullscreen = () => {
-      state.isFullscreen = isPlayerFullscreen(document);
-    };
-
-    ctx.addEventListener(document, 'fullscreenchange', syncFullscreen);
+    ctx.addEventListener(document, 'fullscreenchange', syncFullscreenNow);
 
     const onMediaChange = (e: MediaQueryListEvent) => {
       state.systemPrefersDark = e.matches;
     };
     mediaQuery.addEventListener('change', onMediaChange);
 
-    // Watch Bilibili web-fullscreen class mutations
-    const fsObserver = new MutationObserver(syncFullscreen);
-    if (document.body) {
-      fsObserver.observe(document.body, {
-        attributes: true,
-        attributeFilter: ['class', 'data-screen'],
-        subtree: true,
-      });
-    }
-
     ctx.onInvalidated(() => {
+      stopWatch();
       mediaQuery.removeEventListener('change', onMediaChange);
-      fsObserver.disconnect();
+      disconnectObservers();
+      if (mounted) {
+        ui.remove();
+        mounted = false;
+      }
     });
   },
 });

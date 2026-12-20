@@ -130,9 +130,15 @@ function normalizeHistoryListItems(items: unknown, nowSec: number): LibraryCard[
 
     let href = uri;
     if (bvid) {
-      href = `https://www.bilibili.com/video/${bvid}${page > 1 ? `?p=${page}` : ''}`;
+      href = `https://www.bilibili.com/video/${encodeURIComponent(bvid)}${page > 1 ? `?p=${page}` : ''}`;
     } else if (!href && oid > 0) {
-      href = `https://www.bilibili.com/video/av${oid}`;
+      if (business === 'article') {
+        href = `https://www.bilibili.com/read/cv${oid}`;
+      } else if (business === 'live') {
+        href = `https://live.bilibili.com/${oid}`;
+      } else {
+        href = `https://www.bilibili.com/video/av${oid}`;
+      }
     }
     if (!href) continue;
 
@@ -343,7 +349,7 @@ export function normalizeFavoriteResources(
       authorFace: typeof upper.face === 'string' ? normalizeHttpsUrl(upper.face) : '',
       badge: invalid ? '已失效' : '',
       invalid,
-      href: !invalid && bvid ? `https://www.bilibili.com/video/${bvid}` : '#',
+      href: !invalid && bvid ? `https://www.bilibili.com/video/${encodeURIComponent(bvid)}` : '#',
     });
   }
 
@@ -404,7 +410,7 @@ export function normalizeWatchLaterList(
       badge: '',
       invalid: false,
       href: bvid
-        ? `https://www.bilibili.com/list/watchlater?bvid=${bvid}`
+        ? `https://www.bilibili.com/list/watchlater?bvid=${encodeURIComponent(bvid)}`
         : `https://www.bilibili.com/video/av${aid}`,
     });
   }

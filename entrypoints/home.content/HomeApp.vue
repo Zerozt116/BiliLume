@@ -124,6 +124,8 @@ async function saveDismissed(list: string[]) {
   }
 }
 
+let feedRequestSeq = 0;
+
 async function fetchFeed(mode: 'reset' | 'append') {
   if (!isHomeActive.value) return;
   if (mode === 'reset') {
@@ -138,6 +140,7 @@ async function fetchFeed(mode: 'reset' | 'append') {
     loadingMore.value = true;
   }
 
+  const seq = ++feedRequestSeq;
   const pageToFetch = mode === 'reset' ? 1 : currentPage.value + 1;
   const res = await sendProxy<HomeFeedPayload>({
     type: 'bui:home-feed',
@@ -145,6 +148,7 @@ async function fetchFeed(mode: 'reset' | 'append') {
     page: pageToFetch,
     offset: mode === 'append' ? nextOffset.value : '',
   });
+  if (seq !== feedRequestSeq) return;
 
   if (mode === 'reset') {
     loading.value = false;
@@ -174,6 +178,7 @@ async function fetchFeed(mode: 'reset' | 'append') {
 
 function selectTab(tab: HomeTabId) {
   if (activeTab.value === tab && rawCards.value.length > 0) return;
+  feedRequestSeq++;
   activeTab.value = tab;
   rawCards.value = [];
   void fetchFeed('reset');
@@ -189,8 +194,10 @@ function setNativePeek(val: boolean) {
   nativePeek.value = val;
   if (val) {
     document.documentElement.dataset.buiHomeNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
   } else {
     document.documentElement.removeAttribute('data-bui-home-native');
+    document.documentElement.removeAttribute('data-bui-native-peek');
   }
 }
 
@@ -279,6 +286,9 @@ watch(
   isHomeActive,
   (active) => {
     if (!active) {
+      feedRequestSeq++;
+      activePreviewBvid.value = '';
+      filterOpen.value = false;
       setNativePeek(false);
       return;
     }
@@ -313,6 +323,7 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   if (toastTimer) window.clearTimeout(toastTimer);
   document.documentElement.removeAttribute('data-bui-home-native');
+  document.documentElement.removeAttribute('data-bui-native-peek');
 });
 </script>
 
@@ -326,11 +337,11 @@ onBeforeUnmount(() => {
       @click="setNativePeek(false)"
     >
       <BuiIcon name="layout" :size="15" />
-      <span>返回 BiliGlass 首页</span>
+      <span>返回 BiliLume 首页</span>
     </button>
 
-    <!-- BiliGlass 4/5-Column Frosted Glass Homepage -->
-    <main v-else class="bui-home-wrap" aria-label="BiliGlass 首页">
+    <!-- BiliLume 4/5-Column Frosted Glass Homepage -->
+    <main v-else class="bui-home-wrap" aria-label="BiliLume 首页">
       <div class="bui-home-subbar">
         <div class="bui-home-pillbar" role="tablist" aria-label="首页内容源">
           <button

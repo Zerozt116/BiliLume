@@ -114,6 +114,8 @@ async function sendProxy<T>(
   }
 }
 
+let libRequestSeq = 0;
+
 async function loadHistory(mode: 'reset' | 'append') {
   if (mode === 'reset') {
     loading.value = true;
@@ -127,6 +129,7 @@ async function loadHistory(mode: 'reset' | 'append') {
     loadingMore.value = true;
   }
 
+  const seq = ++libRequestSeq;
   const kw = keyword.value.trim();
   const pageToFetch = mode === 'reset' ? 1 : currentPage.value + 1;
   const res = await sendProxy<LibraryHistoryPayload>({
@@ -135,6 +138,7 @@ async function loadHistory(mode: 'reset' | 'append') {
     keyword: kw || undefined,
     page: kw ? pageToFetch : undefined,
   });
+  if (seq !== libRequestSeq) return;
 
   loading.value = false;
   loadingMore.value = false;
@@ -175,6 +179,7 @@ async function loadFavoriteItems(mode: 'reset' | 'append') {
     loadingMore.value = true;
   }
 
+  const seq = ++libRequestSeq;
   const pageToFetch = mode === 'reset' ? 1 : currentPage.value + 1;
   const res = await sendProxy<LibraryFavItemsPayload>({
     type: 'bui:library-fav-items',
@@ -182,6 +187,7 @@ async function loadFavoriteItems(mode: 'reset' | 'append') {
     page: pageToFetch,
     keyword: keyword.value.trim() || undefined,
   });
+  if (seq !== libRequestSeq) return;
 
   loading.value = false;
   loadingMore.value = false;
@@ -213,9 +219,11 @@ async function loadFavoritesInit() {
   errorMessage.value = '';
   requiresLogin.value = false;
 
+  const seq = ++libRequestSeq;
   const folderRes = await sendProxy<LibraryFavFoldersPayload>({
     type: 'bui:library-fav-folders',
   });
+  if (seq !== libRequestSeq) return;
   if (!folderRes.ok) {
     loading.value = false;
     errorMessage.value = folderRes.error;
@@ -249,9 +257,11 @@ async function loadWatchLater() {
   requiresLogin.value = false;
   hasMore.value = false;
 
+  const seq = ++libRequestSeq;
   const res = await sendProxy<LibraryWatchLaterPayload>({
     type: 'bui:library-watchlater',
   });
+  if (seq !== libRequestSeq) return;
   loading.value = false;
 
   if (!res.ok) {
@@ -310,6 +320,7 @@ function ensureLibraryHostHideStyle(active: boolean) {
 
 function selectTab(tab: LibraryTabId) {
   if (activeTab.value === tab) return;
+  libRequestSeq++;
   activeTab.value = tab;
   keyword.value = '';
   cards.value = [];
@@ -329,6 +340,7 @@ function selectTab(tab: LibraryTabId) {
 
 function selectFolder(folderId: number) {
   if (activeFolderId.value === folderId) return;
+  libRequestSeq++;
   activeFolderId.value = folderId;
   cards.value = [];
   void loadFavoriteItems('reset');
@@ -398,8 +410,10 @@ function toggleNativePeek() {
   nativePeek.value = !nativePeek.value;
   if (nativePeek.value) {
     document.documentElement.dataset.buiLibraryNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
   } else {
     document.documentElement.removeAttribute('data-bui-library-native');
+    document.documentElement.removeAttribute('data-bui-native-peek');
   }
 }
 
@@ -429,9 +443,11 @@ watch(
   (active) => {
     ensureLibraryHostHideStyle(active);
     if (!active) {
+      libRequestSeq++;
       nativePeek.value = false;
       activePreviewBvid.value = '';
       document.documentElement.removeAttribute('data-bui-library-native');
+      document.documentElement.removeAttribute('data-bui-native-peek');
     } else {
       activeTab.value = resolveInitialLibraryTab(props.currentUrl);
       if (cards.value.length === 0 && !loading.value) {
@@ -471,6 +487,7 @@ onBeforeUnmount(() => {
   if (searchDebounce) window.clearTimeout(searchDebounce);
   ensureLibraryHostHideStyle(false);
   document.documentElement.removeAttribute('data-bui-library-native');
+  document.documentElement.removeAttribute('data-bui-native-peek');
 });
 </script>
 
@@ -480,11 +497,11 @@ onBeforeUnmount(() => {
     <div v-if="nativePeek" class="bui-native-banner">
       <span>已临时切换回 B 站原生历史 / 稍后再看页面</span>
       <button type="button" class="bui-lib-btn is-primary" @click="toggleNativePeek">
-        返回 BiliGlass 媒体库
+        返回 BiliLume 媒体库
       </button>
     </div>
 
-    <main v-else class="bui-lib-wrap" aria-label="BiliGlass 聚合媒体库">
+    <main v-else class="bui-lib-wrap" aria-label="BiliLume 聚合媒体库">
       <!-- Top Collection Switcher & Tools -->
       <div class="bui-lib-subbar">
         <div class="bui-lib-pillbar" role="tablist" aria-label="媒体库集合切换">

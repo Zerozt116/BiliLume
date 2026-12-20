@@ -1,4 +1,5 @@
-import { createApp, h, reactive } from 'vue';
+import { createApp, h, reactive, watch } from 'vue';
+import { isPageEnabled } from '../../src/adapters/registry';
 import {
   tagSearchDomStructure,
   untagSearchDomStructure,
@@ -6,14 +7,16 @@ import {
 import { extractBvidFromUrl } from '../../src/adapters/space/space-adapter';
 import { useSettingsStore } from '../../src/stores/settings';
 import type { BgProxyRequest, BgProxyResponse, VideoPreviewData } from '../../src/utils/bg-proxy';
+import { createPreviewDataCache } from '../../src/utils/preview-cache';
 import SearchOverlay from './SearchOverlay.vue';
 import './style.css';
 
 export default defineContentScript({
   matches: ['*://search.bilibili.com/*'],
+  runAt: 'document_end',
   cssInjectionMode: 'ui',
   async main(ctx) {
-    const { ready } = useSettingsStore();
+    const { ready, settings } = useSettingsStore();
     await ready();
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -26,12 +29,14 @@ export default defineContentScript({
     let searchNativePeek = false;
     let hoverPreviewEnabled = true;
 
-    const previewCache = new Map<string, VideoPreviewData>();
+    const previewCache = createPreviewDataCache();
     let hoverTimer: number | null = null;
     let hoveredCard: HTMLElement | null = null;
     let activeVideoEl: HTMLVideoElement | null = null;
     let activeBarEl: HTMLDivElement | null = null;
     let previewSessionId = 0;
+    let runtimeConnected = false;
+    let mounted = false;
 
     function stopSearchPreview() {
       previewSessionId++;
@@ -74,7 +79,7 @@ export default defineContentScript({
     }
 
     async function startCardPreview(card: HTMLElement) {
-      if (!searchActive || searchNativePeek || !hoverPreviewEnabled) return;
+      if (!searchActive || searchNativePeek || !hoverPreviewEnabled || !card.isConnected) return;
       const anchor = card.querySelector<HTMLAnchorElement>('a[href*="/video/BV"]');
       const bvid = anchor ? extractBvidFromUrl(anchor.getAttribute('href') ?? '') : null;
       if (!bvid) return;
@@ -88,7 +93,14 @@ export default defineContentScript({
 
       const session = ++previewSessionId;
       const data = await fetchPreview(bvid);
-      if (session !== previewSessionId || hoveredCard !== card || !data?.url) return;
+      if (
+        session !== previewSessionId ||
+        hoveredCard !== card ||
+        !card.isConnected ||
+        !data?.url
+      ) {
+        return;
+      }
 
       const urls = [data.url, ...data.backupUrls];
       let urlIdx = 0;
@@ -123,6 +135,7 @@ export default defineContentScript({
           video.src = urls[urlIdx] ?? '';
           void video.play().catch(() => {});
         } else {
+          previewCache.delete(bvid);
           stopSearchPreview();
         }
       });
@@ -160,14 +173,20 @@ export default defineContentScript({
       stopSearchPreview();
     }
 
-    document.addEventListener('mouseover', onDocumentMouseOver, true);
-    document.addEventListener('mouseout', onDocumentMouseOut, true);
+    function onVisibilityChange() {
+      if (document.hidden) {
+        stopSearchPreview();
+      }
+    }
 
     let rafId: number | null = null;
     const scheduleTag = () => {
       if (!searchActive || searchNativePeek || rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
+        if (hoveredCard && !hoveredCard.isConnected) {
+          stopSearchPreview();
+        }
         if (searchActive && !searchNativePeek) {
           tagSearchDomStructure(document);
         }
@@ -175,21 +194,51 @@ export default defineContentScript({
     };
 
     const domObserver = new MutationObserver(scheduleTag);
-    if (document.body) {
-      domObserver.observe(document.body, { childList: true, subtree: true });
-    }
+
+    const connectRuntime = () => {
+      if (runtimeConnected) return;
+      document.addEventListener('mouseover', onDocumentMouseOver, true);
+      document.addEventListener('mouseout', onDocumentMouseOut, true);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('blur', stopSearchPreview);
+      if (document.body) {
+        domObserver.observe(document.body, { childList: true, subtree: true });
+      }
+      runtimeConnected = true;
+    };
+
+    const disconnectRuntime = () => {
+      stopSearchPreview();
+      if (runtimeConnected) {
+        domObserver.disconnect();
+        document.removeEventListener('mouseover', onDocumentMouseOver, true);
+        document.removeEventListener('mouseout', onDocumentMouseOut, true);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('blur', stopSearchPreview);
+        runtimeConnected = false;
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
 
     const ui = await createShadowRootUi(ctx, {
       name: 'bili-glass-search-overlay',
       position: 'overlay',
       zIndex: 2147482998,
       onMount(container, shadow) {
-        const tokenStyle = document.createElement('style');
-        tokenStyle.id = 'bui-search-shadow-tokens';
-        shadow.appendChild(tokenStyle);
+        let tokenStyle = shadow.getElementById(
+          'bui-search-shadow-tokens',
+        ) as HTMLStyleElement | null;
+        if (!tokenStyle) {
+          tokenStyle = document.createElement('style');
+          tokenStyle.id = 'bui-search-shadow-tokens';
+          shadow.appendChild(tokenStyle);
+        }
 
         const updateShadowTokens = (css: string) => {
-          tokenStyle.textContent = css;
+          if (tokenStyle) tokenStyle.textContent = css;
         };
 
         const app = createApp({
@@ -218,7 +267,29 @@ export default defineContentScript({
       },
     });
 
-    ui.mount();
+    const stopWatch = watch(
+      [() => state.currentUrl, settings],
+      () => {
+        const route = isPageEnabled(state.currentUrl, settings.value);
+        const shouldMount = route.pageId === 'search' && route.active;
+        if (shouldMount) {
+          connectRuntime();
+          if (!mounted) {
+            ui.mount();
+            mounted = true;
+          }
+        } else {
+          searchActive = false;
+          disconnectRuntime();
+          if (mounted) {
+            ui.remove();
+            mounted = false;
+          }
+          untagSearchDomStructure(document);
+        }
+      },
+      { immediate: true, deep: true },
+    );
 
     ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => {
       state.currentUrl = newUrl.href;
@@ -232,12 +303,13 @@ export default defineContentScript({
     mediaQuery.addEventListener('change', onMediaChange);
 
     ctx.onInvalidated(() => {
-      stopSearchPreview();
-      domObserver.disconnect();
-      document.removeEventListener('mouseover', onDocumentMouseOver, true);
-      document.removeEventListener('mouseout', onDocumentMouseOut, true);
+      stopWatch();
+      disconnectRuntime();
       mediaQuery.removeEventListener('change', onMediaChange);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (mounted) {
+        ui.remove();
+        mounted = false;
+      }
       untagSearchDomStructure(document);
     });
   },

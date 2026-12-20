@@ -1,6 +1,7 @@
 import {
   normalizeBangumiItems,
   normalizeFollowingItems,
+  normalizeHttpsUrl,
   normalizePopularItems,
   normalizeRecommendItems,
   type HomeFeedPayload,
@@ -22,6 +23,7 @@ import { extractWbiKeys, signWbiParams } from './wbi';
 
 export type BgProxyRequest =
   | { type: 'bui:search-suggest'; term: string }
+  | { type: 'bui:search-hotwords' }
   | { type: 'bui:unread-count' }
   | { type: 'bui:watchlater-preview' }
   | { type: 'bui:nav-profile' }
@@ -74,6 +76,8 @@ export interface NavProfileData {
   face: string;
   level: number;
   money: number;
+  following?: number;
+  follower?: number;
 }
 
 export type BgProxyResponse =
@@ -105,12 +109,7 @@ export interface BgProxyOptions {
   now?: () => number;
 }
 
-function normalizeImageUrl(url: string): string {
-  if (!url) return '';
-  if (url.startsWith('//')) return `https:${url}`;
-  if (url.startsWith('http://')) return `https://${url.slice(7)}`;
-  return url;
-}
+const MAX_PROXY_CACHE_ENTRIES = 250;
 
 export function createBgProxyHandler(options: BgProxyOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -149,6 +148,17 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
     try {
       const value = await loader();
       if (value.ok) {
+        if (cache.size >= MAX_PROXY_CACHE_ENTRIES) {
+          const current = now();
+          for (const [k, entry] of cache.entries()) {
+            if (entry.expiresAt <= current) cache.delete(k);
+          }
+          while (cache.size >= MAX_PROXY_CACHE_ENTRIES) {
+            const oldest = cache.keys().next().value;
+            if (oldest === undefined) break;
+            cache.delete(oldest);
+          }
+        }
         cache.set(key, { expiresAt: now() + ttlMs, value });
       }
       return value;
@@ -179,6 +189,22 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           return { ok: true, data: list };
         });
       }
+
+      case 'bui:search-hotwords':
+        return cached('search-hotwords', 300_000, async () => {
+          const res = await fetchImpl('https://s.search.bilibili.com/main/hotword', {
+            credentials: 'include',
+          });
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as {
+            list?: Array<{ show_name?: string; keyword?: string }>;
+          };
+          const list = (json?.list ?? [])
+            .map((item) => (item.show_name || item.keyword || '').trim())
+            .filter(Boolean)
+            .slice(0, 10);
+          return { ok: true, data: list };
+        });
 
       case 'bui:unread-count':
         return cached('unread', 60_000, async () => {
@@ -228,7 +254,7 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           const items: WatchLaterItem[] = (json.data.list ?? []).slice(0, 8).map((v) => ({
             bvid: v.bvid ?? '',
             title: v.title ?? '',
-            pic: normalizeImageUrl(v.pic ?? ''),
+            pic: normalizeHttpsUrl(v.pic ?? ''),
             duration: v.duration ?? 0,
             ownerName: v.owner?.name ?? '',
           }));
@@ -262,15 +288,40 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
               data: { isLogin: false, mid: 0, uname: '', face: '', level: 0, money: 0 },
             };
           }
+          let following: number | undefined;
+          let follower: number | undefined;
+          try {
+            const statRes = await fetchImpl('https://api.bilibili.com/x/web-interface/nav/stat', {
+              credentials: 'include',
+            });
+            if (statRes && statRes.ok) {
+              const statJson = (await statRes.json()) as {
+                code?: number;
+                data?: { following?: number; follower?: number };
+              };
+              if (statJson?.code === 0 && statJson.data) {
+                if (typeof statJson.data.following === 'number') {
+                  following = statJson.data.following;
+                }
+                if (typeof statJson.data.follower === 'number') {
+                  follower = statJson.data.follower;
+                }
+              }
+            }
+          } catch {
+            // Optional stat endpoint; fail silently
+          }
           return {
             ok: true,
             data: {
               isLogin: true,
               mid: d.mid ?? 0,
               uname: d.uname ?? '',
-              face: normalizeImageUrl(d.face ?? ''),
+              face: normalizeHttpsUrl(d.face ?? ''),
               level: d.level_info?.current_level ?? 0,
               money: d.money ?? 0,
+              ...(following !== undefined ? { following } : {}),
+              ...(follower !== undefined ? { follower } : {}),
             },
           };
         });
@@ -302,7 +353,7 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
             const json = (await res.json()) as { code: number; data?: { item?: unknown[] } };
             if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
             const cards = normalizeRecommendItems(json.data?.item ?? []);
-            return { ok: true, data: { cards, hasMore: true } };
+            return { ok: true, data: { cards, hasMore: cards.length > 0 } };
           }
 
           if (req.tab === 'following') {
@@ -438,10 +489,10 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
               return {
                 ok: true,
                 data: {
-                  url: normalizeImageUrl(first.url),
+                  url: normalizeHttpsUrl(first.url),
                   backupUrls: (first.backup_url ?? [])
                     .filter((u): u is string => typeof u === 'string' && u.length > 0)
-                    .map(normalizeImageUrl),
+                    .map(normalizeHttpsUrl),
                 },
               };
             }
@@ -487,10 +538,10 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           return {
             ok: true,
             data: {
-              url: normalizeImageUrl(chosenUrl),
+              url: normalizeHttpsUrl(chosenUrl),
               backupUrls: backups
                 .filter((u): u is string => typeof u === 'string' && u.length > 0)
-                .map(normalizeImageUrl),
+                .map(normalizeHttpsUrl),
             },
           };
         });
@@ -630,7 +681,13 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
 
       case 'bui:library-fav-remove': {
         try {
-          if (!req.mediaId || !req.resourceId || !req.csrf) {
+          if (
+            !Number.isInteger(req.mediaId) ||
+            req.mediaId <= 0 ||
+            !Number.isInteger(req.resourceId) ||
+            req.resourceId <= 0 ||
+            !req.csrf
+          ) {
             return { ok: false, error: 'Missing favorite params or login csrf' };
           }
           const body = new URLSearchParams({
@@ -675,6 +732,9 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           return { ok: false, error: err instanceof Error ? err.message : String(err) };
         }
       }
+
+      default:
+        return { ok: false, error: 'Unsupported request' };
     }
   };
 }

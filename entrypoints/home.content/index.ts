@@ -1,13 +1,15 @@
-import { createApp, h, reactive } from 'vue';
+import { createApp, h, reactive, watch } from 'vue';
+import { isPageEnabled } from '../../src/adapters/registry';
 import { useSettingsStore } from '../../src/stores/settings';
 import HomeApp from './HomeApp.vue';
 import './style.css';
 
 export default defineContentScript({
   matches: ['*://www.bilibili.com/*'],
+  runAt: 'document_end',
   cssInjectionMode: 'ui',
   async main(ctx) {
-    const { ready } = useSettingsStore();
+    const { ready, settings } = useSettingsStore();
     await ready();
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -23,12 +25,15 @@ export default defineContentScript({
       append: 'first',
       isolateEvents: true,
       onMount(container, shadow) {
-        const tokenStyle = document.createElement('style');
-        tokenStyle.id = 'bui-home-shadow-tokens';
-        shadow.appendChild(tokenStyle);
+        let tokenStyle = shadow.getElementById('bui-home-shadow-tokens') as HTMLStyleElement | null;
+        if (!tokenStyle) {
+          tokenStyle = document.createElement('style');
+          tokenStyle.id = 'bui-home-shadow-tokens';
+          shadow.appendChild(tokenStyle);
+        }
 
         const updateShadowTokens = (css: string) => {
-          tokenStyle.textContent = css;
+          if (tokenStyle) tokenStyle.textContent = css;
         };
 
         const app = createApp({
@@ -47,7 +52,22 @@ export default defineContentScript({
       },
     });
 
-    ui.mount();
+    let mounted = false;
+    const stopWatch = watch(
+      [() => state.currentUrl, settings],
+      () => {
+        const route = isPageEnabled(state.currentUrl, settings.value);
+        const shouldMount = route.pageId === 'home' && route.active;
+        if (shouldMount && !mounted) {
+          ui.mount();
+          mounted = true;
+        } else if (!shouldMount && mounted) {
+          ui.remove();
+          mounted = false;
+        }
+      },
+      { immediate: true, deep: true },
+    );
 
     ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => {
       state.currentUrl = newUrl.href;
@@ -59,7 +79,12 @@ export default defineContentScript({
     mediaQuery.addEventListener('change', onMediaChange);
 
     ctx.onInvalidated(() => {
+      stopWatch();
       mediaQuery.removeEventListener('change', onMediaChange);
+      if (mounted) {
+        ui.remove();
+        mounted = false;
+      }
     });
   },
 });

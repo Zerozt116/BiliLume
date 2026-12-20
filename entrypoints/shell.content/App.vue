@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
-import { syncDocumentTheme, useSettingsStore } from '../../src/stores/settings';
+import { useSettingsStore } from '../../src/stores/settings';
 import { buildShadowTokenCss } from '../../src/theme/tokens';
 import ThemeDrawer from './components/ThemeDrawer.vue';
 import TopCapsuleBar from './components/TopCapsuleBar.vue';
@@ -9,34 +9,25 @@ import TopCapsuleBar from './components/TopCapsuleBar.vue';
 const props = defineProps<{
   currentUrl: string;
   isFullscreen: boolean;
+  isNativePeek: boolean;
   systemPrefersDark: boolean;
   updateShadowTokens: (css: string) => void;
 }>();
 
-const { settings, localWallpaperDataUrl } = useSettingsStore();
+const { settings } = useSettingsStore();
 const drawerOpen = ref(false);
 
 const routeState = computed(() => isPageEnabled(props.currentUrl, settings.value));
 
-const visible = computed(() => routeState.value.active && !props.isFullscreen);
+const visible = computed(
+  () => routeState.value.active && !props.isFullscreen && !props.isNativePeek,
+);
 
 watch(
-  [
-    () => props.currentUrl,
-    () => props.systemPrefersDark,
-    settings,
-    localWallpaperDataUrl,
-  ],
-  () => {
-    const active = syncDocumentTheme(
-      document,
-      props.currentUrl,
-      settings.value,
-      localWallpaperDataUrl.value,
-      props.systemPrefersDark,
-    );
+  [() => props.systemPrefersDark, settings, () => routeState.value.active],
+  ([sysDark, curSettings, active]) => {
     if (active) {
-      props.updateShadowTokens(buildShadowTokenCss(settings.value, props.systemPrefersDark));
+      props.updateShadowTokens(buildShadowTokenCss(curSettings, sysDark));
     } else {
       drawerOpen.value = false;
     }
@@ -45,13 +36,14 @@ watch(
 );
 
 watch(
-  () => props.isFullscreen,
-  (fs) => {
-    if (routeState.value.active && fs) {
+  [() => props.isFullscreen, () => routeState.value.active, () => props.isNativePeek],
+  ([fs, active, peek]) => {
+    if (active && fs && !peek) {
       document.documentElement.dataset.buiFullscreen = 'true';
       drawerOpen.value = false;
     } else {
       document.documentElement.removeAttribute('data-bui-fullscreen');
+      if (peek) drawerOpen.value = false;
     }
   },
   { immediate: true },

@@ -68,6 +68,8 @@ export function clearDocumentTheme(doc: Document): void {
   html.removeAttribute('data-bui-page');
   html.removeAttribute('data-bui-theme');
   html.removeAttribute('data-bui-fullscreen');
+  html.removeAttribute('data-bui-wallpaper');
+  html.removeAttribute('data-bui-native-peek');
   doc.getElementById(EARLY_STYLE_ELEMENT_ID)?.remove();
   doc.getElementById('bui-wallpaper-layer')?.remove();
 }

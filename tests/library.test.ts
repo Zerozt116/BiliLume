@@ -237,4 +237,32 @@ describe('normalizeFavoriteFolders, normalizeFavoriteResources & normalizeWatchL
     expect(filterLibraryCardsByKeyword(wl.cards, 'chefcat').map((c) => c.bvid)).toEqual(['BV1WL2']);
     expect(filterLibraryCardsByKeyword(wl.cards, '')).toHaveLength(2);
   });
+
+  it('converts bilibili:// app deep links in history to safe https web URLs', () => {
+    const res = normalizeHistoryCursorData({
+      cursor: { max: 0, view_at: 0, business: '' },
+      list: [
+        {
+          title: '专栏文章',
+          uri: 'bilibili://article/556677',
+          duration: 0,
+          progress: 0,
+          view_at: 1700000000,
+          history: { oid: 556677, bvid: '', cid: 0, business: 'article' },
+        },
+        {
+          title: '直播间',
+          uri: 'bilibili://live/9988',
+          duration: 0,
+          progress: 0,
+          view_at: 1700000001,
+          history: { oid: 9988, bvid: '', cid: 0, business: 'live' },
+        },
+      ],
+    });
+    expect(res.cards.map((c) => c.href)).toEqual([
+      'https://www.bilibili.com/read/cv556677',
+      'https://live.bilibili.com/9988',
+    ]);
+  });
 });

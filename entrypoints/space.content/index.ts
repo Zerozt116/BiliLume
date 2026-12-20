@@ -1,4 +1,5 @@
-import { createApp, h, reactive } from 'vue';
+import { createApp, h, reactive, watch } from 'vue';
+import { isPageEnabled } from '../../src/adapters/registry';
 import {
   extractBvidFromUrl,
   tagSpaceDomStructure,
@@ -6,14 +7,16 @@ import {
 } from '../../src/adapters/space/space-adapter';
 import { useSettingsStore } from '../../src/stores/settings';
 import type { BgProxyRequest, BgProxyResponse, VideoPreviewData } from '../../src/utils/bg-proxy';
+import { createPreviewDataCache } from '../../src/utils/preview-cache';
 import SpaceOverlay from './SpaceOverlay.vue';
 import './style.css';
 
 export default defineContentScript({
   matches: ['*://space.bilibili.com/*'],
+  runAt: 'document_end',
   cssInjectionMode: 'ui',
   async main(ctx) {
-    const { ready } = useSettingsStore();
+    const { ready, settings } = useSettingsStore();
     await ready();
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -27,12 +30,14 @@ export default defineContentScript({
     let hoverPreviewEnabled = true;
 
     // Delegated hover preview state for Space video cards
-    const previewCache = new Map<string, VideoPreviewData>();
+    const previewCache = createPreviewDataCache();
     let hoverTimer: number | null = null;
     let hoveredCard: HTMLElement | null = null;
     let activeVideoEl: HTMLVideoElement | null = null;
     let activeBarEl: HTMLDivElement | null = null;
     let previewSessionId = 0;
+    let runtimeConnected = false;
+    let mounted = false;
 
     function stopSpacePreview() {
       previewSessionId++;
@@ -75,7 +80,7 @@ export default defineContentScript({
     }
 
     async function startCardPreview(card: HTMLElement) {
-      if (!spaceActive || spaceNativePeek || !hoverPreviewEnabled) return;
+      if (!spaceActive || spaceNativePeek || !hoverPreviewEnabled || !card.isConnected) return;
       const anchor = card.querySelector<HTMLAnchorElement>('a[href*="/video/BV"]');
       const bvid = anchor ? extractBvidFromUrl(anchor.getAttribute('href') ?? '') : null;
       if (!bvid) return;
@@ -85,12 +90,18 @@ export default defineContentScript({
           '.bili-video-card__cover, .bili-video-card__image, a.cover',
         ) ?? anchor;
       if (!coverBox) return;
-      // Do not double-mount if Bilibili already mounted its own inline preview <video>
       if (coverBox.querySelector('video:not(.bui-space-preview-video)')) return;
 
       const session = ++previewSessionId;
       const data = await fetchPreview(bvid);
-      if (session !== previewSessionId || hoveredCard !== card || !data?.url) return;
+      if (
+        session !== previewSessionId ||
+        hoveredCard !== card ||
+        !card.isConnected ||
+        !data?.url
+      ) {
+        return;
+      }
 
       const urls = [data.url, ...data.backupUrls];
       let urlIdx = 0;
@@ -125,6 +136,7 @@ export default defineContentScript({
           video.src = urls[urlIdx] ?? '';
           void video.play().catch(() => {});
         } else {
+          previewCache.delete(bvid);
           stopSpacePreview();
         }
       });
@@ -162,8 +174,11 @@ export default defineContentScript({
       stopSpacePreview();
     }
 
-    document.addEventListener('mouseover', onDocumentMouseOver, true);
-    document.addEventListener('mouseout', onDocumentMouseOut, true);
+    function onVisibilityChange() {
+      if (document.hidden) {
+        stopSpacePreview();
+      }
+    }
 
     // Throttled MutationObserver to tag dynamically mounted Vue Space tabs & grids
     let rafId: number | null = null;
@@ -171,6 +186,9 @@ export default defineContentScript({
       if (!spaceActive || spaceNativePeek || rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
+        if (hoveredCard && !hoveredCard.isConnected) {
+          stopSpacePreview();
+        }
         if (spaceActive && !spaceNativePeek) {
           tagSpaceDomStructure(document);
         }
@@ -178,27 +196,57 @@ export default defineContentScript({
     };
 
     const domObserver = new MutationObserver(scheduleTag);
-    if (document.body) {
-      domObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['class'],
-      });
-    }
+
+    const connectRuntime = () => {
+      if (runtimeConnected) return;
+      document.addEventListener('mouseover', onDocumentMouseOver, true);
+      document.addEventListener('mouseout', onDocumentMouseOut, true);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('blur', stopSpacePreview);
+      if (document.body) {
+        domObserver.observe(document.body, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+      }
+      runtimeConnected = true;
+    };
+
+    const disconnectRuntime = () => {
+      stopSpacePreview();
+      if (runtimeConnected) {
+        domObserver.disconnect();
+        document.removeEventListener('mouseover', onDocumentMouseOver, true);
+        document.removeEventListener('mouseout', onDocumentMouseOut, true);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('blur', stopSpacePreview);
+        runtimeConnected = false;
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
 
     const ui = await createShadowRootUi(ctx, {
       name: 'bili-glass-space-overlay',
       position: 'overlay',
       zIndex: 2147482998,
       onMount(container, shadow) {
-        const tokenStyle = document.createElement('style');
-        tokenStyle.id = 'bui-space-shadow-tokens';
-        shadow.appendChild(tokenStyle);
+        let tokenStyle = shadow.getElementById(
+          'bui-space-shadow-tokens',
+        ) as HTMLStyleElement | null;
+        if (!tokenStyle) {
+          tokenStyle = document.createElement('style');
+          tokenStyle.id = 'bui-space-shadow-tokens';
+          shadow.appendChild(tokenStyle);
+        }
 
         const updateShadowTokens = (css: string) => {
-          tokenStyle.textContent = css;
+          if (tokenStyle) tokenStyle.textContent = css;
         };
 
         const app = createApp({
@@ -227,7 +275,29 @@ export default defineContentScript({
       },
     });
 
-    ui.mount();
+    const stopWatch = watch(
+      [() => state.currentUrl, settings],
+      () => {
+        const route = isPageEnabled(state.currentUrl, settings.value);
+        const shouldMount = route.pageId === 'space' && route.active;
+        if (shouldMount) {
+          connectRuntime();
+          if (!mounted) {
+            ui.mount();
+            mounted = true;
+          }
+        } else {
+          spaceActive = false;
+          disconnectRuntime();
+          if (mounted) {
+            ui.remove();
+            mounted = false;
+          }
+          untagSpaceDomStructure(document);
+        }
+      },
+      { immediate: true, deep: true },
+    );
 
     ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => {
       state.currentUrl = newUrl.href;
@@ -241,12 +311,13 @@ export default defineContentScript({
     mediaQuery.addEventListener('change', onMediaChange);
 
     ctx.onInvalidated(() => {
-      stopSpacePreview();
-      domObserver.disconnect();
-      document.removeEventListener('mouseover', onDocumentMouseOver, true);
-      document.removeEventListener('mouseout', onDocumentMouseOut, true);
+      stopWatch();
+      disconnectRuntime();
       mediaQuery.removeEventListener('change', onMediaChange);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (mounted) {
+        ui.remove();
+        mounted = false;
+      }
       untagSpaceDomStructure(document);
     });
   },

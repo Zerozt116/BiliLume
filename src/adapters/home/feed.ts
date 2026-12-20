@@ -33,9 +33,19 @@ export const DISMISSED_BVIDS_STORAGE_KEY = 'bui:dismissed-bvids-v1';
 
 export function normalizeHttpsUrl(url: string): string {
   if (!url) return '';
-  if (url.startsWith('//')) return `https:${url}`;
-  if (url.startsWith('http://')) return `https://${url.slice(7)}`;
-  return url;
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  const candidate = trimmed.startsWith('//')
+    ? `https:${trimmed}`
+    : trimmed.startsWith('http://')
+      ? `https://${trimmed.slice(7)}`
+      : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
 }
 
 export function optimizeBiliCover(url: string): string {
@@ -141,7 +151,7 @@ export function normalizeRecommendItems(items: unknown): HomeVideoCard[] {
       authorMid: typeof owner.mid === 'number' ? owner.mid : 0,
       authorFace: normalizeHttpsUrl(typeof owner.face === 'string' ? owner.face : ''),
       badge: typeof reason.content === 'string' ? reason.content.trim() : '',
-      href: `https://www.bilibili.com/video/${bvid}`,
+      href: `https://www.bilibili.com/video/${encodeURIComponent(bvid)}`,
     });
   }
   return out;
@@ -169,10 +179,11 @@ export function normalizeFollowingItems(data: unknown): HomeFeedPayload {
 
     const stat = (archive.stat ?? {}) as Record<string, unknown>;
     const durationText = typeof archive.duration_text === 'string' ? archive.duration_text : '00:00';
-    const jumpUrl =
+    const normalizedJump =
       typeof archive.jump_url === 'string' && archive.jump_url
         ? normalizeHttpsUrl(archive.jump_url)
-        : `https://www.bilibili.com/video/${bvid}`;
+        : '';
+    const jumpUrl = normalizedJump || `https://www.bilibili.com/video/${encodeURIComponent(bvid)}`;
 
     cards.push({
       id: bvid,
@@ -223,10 +234,9 @@ export function normalizeBangumiItems(items: unknown): HomeVideoCard[] {
     const newEp = (item.new_ep ?? {}) as Record<string, unknown>;
     const score = typeof rating.score === 'number' && rating.score > 0 ? `${rating.score.toFixed(1)}分` : '';
     const badge = score || (typeof item.badge === 'string' ? item.badge : '');
-    const href =
-      typeof item.url === 'string' && item.url
-        ? normalizeHttpsUrl(item.url)
-        : `https://www.bilibili.com/bangumi/play/ss${seasonId}`;
+    const normalizedUrl =
+      typeof item.url === 'string' && item.url ? normalizeHttpsUrl(item.url) : '';
+    const href = normalizedUrl || `https://www.bilibili.com/bangumi/play/ss${seasonId}`;
 
     out.push({
       id: `ss${seasonId}`,
@@ -271,8 +281,8 @@ export function filterHomeCards(
     }
 
     if (card.kind === 'video') {
-      if (filters.minViews > 0 && card.views > 0 && card.views < filters.minViews) return false;
-      if (filters.minDurationSec > 0 && card.durationSec > 0 && card.durationSec < filters.minDurationSec) {
+      if (filters.minViews > 0 && card.views < filters.minViews) return false;
+      if (filters.minDurationSec > 0 && card.durationSec < filters.minDurationSec) {
         return false;
       }
     }

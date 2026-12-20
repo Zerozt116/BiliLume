@@ -1,11 +1,28 @@
 import { defineConfig } from 'wxt';
+import {
+  BRAND_DESCRIPTION,
+  BRAND_DISPLAY_NAME,
+  BRAND_MANIFEST_NAME,
+  BRAND_NAME_EN,
+} from './src/brand';
 
 export default defineConfig({
   outDir: 'dist',
   modules: ['@wxt-dev/module-vue'],
   manifest: {
-    name: 'BiliGlass - Bilibili 极简毛玻璃 UI',
-    description: '浮光毛玻璃 + 三段式常驻搜索顶部胶囊 + 自定义主题色 Bilibili 界面美化扩展',
+    name: BRAND_MANIFEST_NAME,
+    short_name: BRAND_NAME_EN,
+    description: BRAND_DESCRIPTION,
+    action: {
+      default_title: BRAND_DISPLAY_NAME,
+      default_icon: {
+        '16': 'icon/16.png',
+        '32': 'icon/32.png',
+        '48': 'icon/48.png',
+        '96': 'icon/96.png',
+        '128': 'icon/128.png',
+      },
+    },
     permissions: ['storage', 'unlimitedStorage'],
     host_permissions: ['*://*.bilibili.com/*'],
   },

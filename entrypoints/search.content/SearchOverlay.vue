@@ -43,8 +43,10 @@ function toggleNativePeek() {
   nativePeek.value = !nativePeek.value;
   if (nativePeek.value) {
     document.documentElement.dataset.buiSearchNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
   } else {
     document.documentElement.removeAttribute('data-bui-search-native');
+    document.documentElement.removeAttribute('data-bui-native-peek');
     tagSearchDomStructure(document);
   }
 }
@@ -84,7 +86,7 @@ onBeforeUnmount(() => {
     v-if="isSearchActive"
     type="button"
     class="bui-search-peek-btn"
-    :title="nativePeek ? '切换回 BiliGlass 4 列毛玻璃搜索视图' : '临时对照原版搜索页'"
+    :title="nativePeek ? '切换回 BiliLume 4 列毛玻璃搜索视图' : '临时对照原版搜索页'"
     @click="toggleNativePeek"
   >
     <BuiIcon name="layout" :size="14" />

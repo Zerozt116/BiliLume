@@ -5,6 +5,7 @@ import {
   formatDuration,
   normalizeBangumiItems,
   normalizeFollowingItems,
+  normalizeHttpsUrl,
   normalizePopularItems,
   normalizeRecommendItems,
   optimizeBiliCover,
@@ -228,5 +229,29 @@ describe('filterHomeCards & LRU dismissed BVIDs', () => {
     expect(next).toHaveLength(500);
     expect(next[0]).toBe('BV1_NEW');
     expect(removeDismissedBvid(next, 'BV1_NEW')[0]).toBe('BV1_0');
+  });
+
+  it('rejects non-https schemes in normalizeHttpsUrl and filters 0-view/0-duration videos', () => {
+    expect(normalizeHttpsUrl('javascript:alert(1)')).toBe('');
+    expect(normalizeHttpsUrl('data:text/html,<script>alert(1)</script>')).toBe('');
+    expect(normalizeHttpsUrl('bilibili://article/12345')).toBe('');
+    expect(normalizeHttpsUrl('//i0.hdslb.com/a.jpg')).toBe('https://i0.hdslb.com/a.jpg');
+    expect(normalizeHttpsUrl('http://www.bilibili.com/video/BV1x')).toBe(
+      'https://www.bilibili.com/video/BV1x',
+    );
+
+    const zeroCard: HomeVideoCard = {
+      ...sampleCards[0]!,
+      id: 'BV1ZERO',
+      bvid: 'BV1ZERO',
+      views: 0,
+      durationSec: 0,
+    };
+    const filtered = filterHomeCards(
+      [zeroCard],
+      { ...DEFAULT_SETTINGS.features.homeFilters, minViews: 100, minDurationSec: 30 },
+      new Set(),
+    );
+    expect(filtered).toHaveLength(0);
   });
 });

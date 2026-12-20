@@ -3,6 +3,8 @@ import {
   buildMomentsStyleCss,
   MOMENTS_COMMENTS_SHADOW_ATTR,
   MOMENTS_STYLE_ELEMENT_ID,
+  readActiveMomentsTabLabel,
+  removeMomentsCommentsShadowStyles,
   tagMomentsDomStructure,
   toggleMomentsVideoOnlyFilter,
   untagMomentsDomStructure,
@@ -65,6 +67,26 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     const styles = shadow.querySelectorAll(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}="true"]`);
     expect(styles.length).toBe(1);
     expect(styles[0]?.textContent).toContain('background: transparent !important');
+
+    // Recycled ad post becomes normal video post -> stale ad tag must clear
+    document.getElementById('ad-post')!.innerHTML =
+      '<div class="bili-dyn-item"><a class="bili-dyn-card-video" href="https://www.bilibili.com/video/BV1OK">Video</a></div>';
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('ad-post')?.getAttribute('data-bui-moments-ad')).toBeNull();
+
+    // Native Peek cleanup removes ShadowRoot style
+    removeMomentsCommentsShadowStyles(document);
+    expect(shadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
+  });
+
+  it('reads active native moments tab label for video-only sync', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-list-tabs">
+        <div class="bili-dyn-list-tabs__item">全部</div>
+        <div class="bili-dyn-list-tabs__item active">专栏</div>
+      </div>
+    `;
+    expect(readActiveMomentsTabLabel(document)).toBe('专栏');
   });
 
   it('toggles video-only filter attribute and clicks matching native tab when present', () => {

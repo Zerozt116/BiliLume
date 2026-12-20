@@ -3,6 +3,7 @@ import {
   buildVideoStyleCss,
   COMMENTS_SHADOW_STYLE_ATTR,
   extractVideoIdentityKey,
+  removeVideoCommentsShadowStyles,
   tagVideoDomStructure,
   tryTriggerAutoWidescreen,
   untagVideoDomStructure,
@@ -108,6 +109,33 @@ describe('tagVideoDomStructure & untagVideoDomStructure', () => {
     expect(shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
     expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).toBeNull();
     expect(document.documentElement.hasAttribute('data-bui-video-native')).toBe(false);
+  });
+
+  it('clears stale clutter tags when Vue recycles a sidebar slot into a real video and removes ShadowRoot styles on Native Peek', () => {
+    document.body.innerHTML = `
+      <div class="recommend-list-v1">
+        <div class="video-page-card-small" id="slot">
+          <a href="https://live.bilibili.com/100">Live</a>
+        </div>
+      </div>
+    `;
+    const commentsEl = document.createElement('bili-comments');
+    const shadow = commentsEl.attachShadow({ mode: 'open' });
+    document.body.appendChild(commentsEl);
+
+    tagVideoDomStructure(document);
+    expect(document.getElementById('slot')?.getAttribute('data-bui-video-clutter')).toBe('true');
+    expect(shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)).not.toBeNull();
+
+    // Vue recycles #slot into a real video
+    document.getElementById('slot')!.innerHTML =
+      '<a href="https://www.bilibili.com/video/BV1REAL111">Real</a>';
+    tagVideoDomStructure(document);
+    expect(document.getElementById('slot')?.getAttribute('data-bui-video-clutter')).toBeNull();
+
+    // Native Peek removes <bili-comments> ShadowRoot style
+    removeVideoCommentsShadowStyles(document);
+    expect(shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
   });
 });
 

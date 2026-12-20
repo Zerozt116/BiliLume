@@ -17,7 +17,8 @@ function isProtectedOrRootContainer(el: HTMLElement): boolean {
     el.id === 'app' ||
     el.id === 'i_cecream' ||
     el.classList.contains('search-layout') ||
-    el.classList.contains('search-page-wrapper')
+    el.classList.contains('search-page-wrapper') ||
+    el.classList.contains('search-header')
   ) {
     return true;
   }
@@ -49,6 +50,13 @@ export function extractSearchKeywordFromUrl(urlStr: string): string | null {
  * grid cell wrappers (`data-bui-search-ad="true"`) so hiding them leaves zero blank grid cells.
  */
 export function tagSearchDomStructure(doc: Document = document): void {
+  // 0. Re-validate previously hidden wrappers so early hydration never permanently hides protected containers
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-bui-search-hidden-header]'))) {
+    if (isProtectedOrRootContainer(el)) {
+      el.removeAttribute('data-bui-search-hidden-header');
+    }
+  }
+
   // 1. Walk up from hidden native headers & duplicate search-input nodes to collapse dedicated outer wrappers
   const headerSeeds = doc.querySelectorAll<HTMLElement>(HIDDEN_HEADER_SEED_SELECTOR);
   for (const seed of Array.from(headerSeeds)) {
@@ -94,18 +102,14 @@ export function tagSearchDomStructure(doc: Document = document): void {
     grid.dataset.buiSearchGrid = 'true';
     for (const cell of Array.from(grid.children)) {
       if (!(cell instanceof HTMLElement)) continue;
-      if (cell.dataset.buiSearchAd === 'true') continue;
-
       const hasExplicitAdMarker = Boolean(cell.querySelector(EXPLICIT_AD_MARKER_SELECTOR));
-      if (hasExplicitAdMarker) {
-        cell.dataset.buiSearchAd = 'true';
-        continue;
-      }
-
       const hasCommercialLink = Boolean(cell.querySelector(COMMERCIAL_LINK_SELECTOR));
       const hasRealVideoLink = Boolean(cell.querySelector(REAL_VIDEO_LINK_SELECTOR));
-      if (hasCommercialLink && !hasRealVideoLink) {
+      const isAd = hasExplicitAdMarker || (hasCommercialLink && !hasRealVideoLink);
+      if (isAd) {
         cell.dataset.buiSearchAd = 'true';
+      } else {
+        cell.removeAttribute('data-bui-search-ad');
       }
     }
   }
@@ -113,10 +117,18 @@ export function tagSearchDomStructure(doc: Document = document): void {
   // Also catch standalone commercial banner sections inside .search-all-list
   const topSections = doc.querySelectorAll<HTMLElement>('.search-all-list > *');
   for (const section of Array.from(topSections)) {
-    if (section.dataset.buiSearchAd === 'true') continue;
-    if (section.querySelector('.video-list, .media-card, .b-user-info-card')) continue;
-    if (section.querySelector(EXPLICIT_AD_MARKER_SELECTOR) || section.querySelector(COMMERCIAL_LINK_SELECTOR)) {
+    if (section.querySelector('.video-list, .media-card, .b-user-info-card')) {
+      section.removeAttribute('data-bui-search-ad');
+      continue;
+    }
+    const isAdSection = Boolean(
+      section.querySelector(EXPLICIT_AD_MARKER_SELECTOR) ||
+        section.querySelector(COMMERCIAL_LINK_SELECTOR),
+    );
+    if (isAdSection) {
       section.dataset.buiSearchAd = 'true';
+    } else {
+      section.removeAttribute('data-bui-search-ad');
     }
   }
 }
@@ -126,6 +138,7 @@ export function tagSearchDomStructure(doc: Document = document): void {
  */
 export function untagSearchDomStructure(doc: Document = document): void {
   doc.documentElement.removeAttribute('data-bui-search-native');
+  doc.documentElement.removeAttribute('data-bui-native-peek');
   doc.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
 
   const tagged = doc.querySelectorAll<HTMLElement>(
@@ -529,6 +542,11 @@ ${S} .bili-live-card {
 ${S} .media-card-content-head-title,
 ${S} .b-user-info-card h2 {
   color: var(--bui-text-1) !important;
+}
+
+${S} :is(.media-card, .b-user-info-card) .bili-video-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Pagination Pills */

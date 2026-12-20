@@ -3,8 +3,9 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   const tag = target.tagName.toUpperCase();
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   if (target instanceof HTMLElement && target.isContentEditable) return true;
-  if (target.getAttribute('contenteditable') === 'true') return true;
-  return Boolean(target.closest('[contenteditable="true"]'));
+  const ce = target.getAttribute('contenteditable');
+  if (ce !== null && ce !== 'false') return true;
+  return Boolean(target.closest('[contenteditable]:not([contenteditable="false"])'));
 }
 
 const WEB_FULLSCREEN_SELECTORS = [

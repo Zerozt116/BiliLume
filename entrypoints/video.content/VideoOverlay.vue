@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
   buildVideoStyleCss,
+  removeVideoCommentsShadowStyles,
   tagVideoDomStructure,
   untagVideoDomStructure,
   VIDEO_STYLE_ELEMENT_ID,
@@ -42,8 +43,11 @@ function toggleNativePeek() {
   nativePeek.value = !nativePeek.value;
   if (nativePeek.value) {
     document.documentElement.dataset.buiVideoNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+    removeVideoCommentsShadowStyles(document);
   } else {
     document.documentElement.removeAttribute('data-bui-video-native');
+    document.documentElement.removeAttribute('data-bui-native-peek');
     tagVideoDomStructure(document);
   }
 }
@@ -83,7 +87,7 @@ onBeforeUnmount(() => {
     v-if="isVideoActive && !isFullscreen"
     type="button"
     class="bui-video-peek-btn"
-    :title="nativePeek ? '切换回 BiliGlass 影院毛玻璃播放页' : '临时对照原版播放页'"
+    :title="nativePeek ? '切换回 BiliLume 影院毛玻璃播放页' : '临时对照原版播放页'"
     @click="toggleNativePeek"
   >
     <BuiIcon name="layout" :size="14" />

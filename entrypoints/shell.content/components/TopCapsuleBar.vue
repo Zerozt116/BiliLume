@@ -4,6 +4,7 @@ import { readBiliCsrf } from '../../../src/adapters/library/library';
 import type { PageId } from '../../../src/adapters/registry';
 import { extractSearchKeywordFromUrl } from '../../../src/adapters/search/search-adapter';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
+import BuiLogo from '../../../src/components/BuiLogo.vue';
 import { SEARCH_HISTORY_STORAGE_KEY } from '../../../src/stores/settings';
 import type { BiliUiSettings } from '../../../src/stores/settings-schema';
 import type {
@@ -30,16 +31,20 @@ const searchInputRef = ref<HTMLInputElement | null>(null);
 const searchQuery = ref('');
 const searchFocused = ref(false);
 const suggestions = ref<string[]>([]);
+const hotwords = ref<string[]>([]);
 const searchHistory = ref<string[]>([]);
 const barHiddenByScroll = ref(false);
 
 const activeHover = ref<'watchlater' | 'messages' | 'profile' | null>(null);
 let hoverCloseTimer: number | null = null;
 let suggestTimer: number | null = null;
+let blurTimer: number | null = null;
+let suggestSeq = 0;
+let watchLaterFetching = false;
+let hotwordsLoaded = false;
 
 const unread = ref<UnreadCountData>({ reply: 0, at: 0, like: 0, sysMsg: 0, total: 0 });
 const watchLater = ref<WatchLaterPreviewData>({ total: 0, items: [] });
-const watchLaterLoaded = ref(false);
 const profile = ref<NavProfileData>({
   isLogin: false,
   mid: 0,
@@ -98,18 +103,35 @@ async function clearSearchHistory() {
 function submitSearch(termOverride?: string) {
   const query = (termOverride ?? searchQuery.value).trim();
   if (!query) return;
+  suggestSeq++;
   void recordSearchTerm(query);
   searchFocused.value = false;
   const url = `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`;
-  if (props.settings.navigation.openVideoInNewTab) {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  } else {
+  if (props.activePage === 'search' || !props.settings.navigation.openVideoInNewTab) {
     window.location.href = url;
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+function onSearchFocus() {
+  if (blurTimer) {
+    window.clearTimeout(blurTimer);
+    blurTimer = null;
+  }
+  searchFocused.value = true;
+  if (props.settings.navigation.showSearchHotwords && !hotwordsLoaded) {
+    hotwordsLoaded = true;
+    void proxyCall<string[]>({ type: 'bui:search-hotwords' }).then((data) => {
+      if (data) hotwords.value = data;
+      else hotwordsLoaded = false;
+    });
   }
 }
 
 function onSearchInput() {
   if (suggestTimer) window.clearTimeout(suggestTimer);
+  const seq = ++suggestSeq;
   const term = searchQuery.value.trim();
   if (!term) {
     suggestions.value = [];
@@ -117,6 +139,7 @@ function onSearchInput() {
   }
   suggestTimer = window.setTimeout(async () => {
     const data = await proxyCall<string[]>({ type: 'bui:search-suggest', term });
+    if (seq !== suggestSeq || searchQuery.value.trim() !== term) return;
     if (data) suggestions.value = data;
   }, 180);
 }
@@ -126,12 +149,17 @@ function openHover(panel: 'watchlater' | 'messages' | 'profile') {
     window.clearTimeout(hoverCloseTimer);
     hoverCloseTimer = null;
   }
+  const enteringWatchLater = panel === 'watchlater' && activeHover.value !== 'watchlater';
   activeHover.value = panel;
-  if (panel === 'watchlater' && !watchLaterLoaded.value) {
-    watchLaterLoaded.value = true;
-    void proxyCall<WatchLaterPreviewData>({ type: 'bui:watchlater-preview' }).then((data) => {
-      if (data) watchLater.value = data;
-    });
+  if (enteringWatchLater && !watchLaterFetching) {
+    watchLaterFetching = true;
+    void proxyCall<WatchLaterPreviewData>({ type: 'bui:watchlater-preview' })
+      .then((data) => {
+        if (data) watchLater.value = data;
+      })
+      .finally(() => {
+        watchLaterFetching = false;
+      });
   }
 }
 
@@ -167,7 +195,9 @@ function formatDuration(sec: number): string {
 }
 
 function onSearchBlur() {
-  window.setTimeout(() => {
+  if (blurTimer) window.clearTimeout(blurTimer);
+  blurTimer = window.setTimeout(() => {
+    blurTimer = null;
     searchFocused.value = false;
   }, 150);
 }
@@ -184,7 +214,7 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   if (!isCmdK && !isSlash) return;
 
   const composedTarget = typeof e.composedPath === 'function' ? e.composedPath()[0] : e.target;
-  if (isSlash && isEditableTarget(composedTarget ?? null)) return;
+  if (composedTarget !== searchInputRef.value && isEditableTarget(composedTarget ?? null)) return;
 
   e.preventDefault();
   searchInputRef.value?.focus();
@@ -237,16 +267,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleScroll);
   if (hoverCloseTimer) window.clearTimeout(hoverCloseTimer);
   if (suggestTimer) window.clearTimeout(suggestTimer);
+  if (blurTimer) window.clearTimeout(blurTimer);
 });
 </script>
 
 <template>
   <div class="bui-shell-bar-wrap" :class="{ 'is-hidden': barHiddenByScroll }">
-    <header class="bui-topbar" aria-label="BiliGlass 全局导航">
+    <header class="bui-topbar" aria-label="BiliLume 全局导航">
       <!-- Left Frosted Capsule: Primary Navigation -->
       <nav class="bui-glass-capsule" aria-label="主导航">
-        <a class="bui-brand" href="https://www.bilibili.com/" title="BiliGlass 首页">
-          <BuiIcon name="bili" :size="18" />
+        <a class="bui-brand" href="https://www.bilibili.com/" title="BiliLume · 浮光 首页">
+          <BuiLogo :size="24" variant="badge" />
         </a>
         <a
           class="bui-nav-link"
@@ -288,7 +319,7 @@ onBeforeUnmount(() => {
             class="bui-search-input"
             placeholder="搜索视频、番剧、UP 主..."
             autocomplete="off"
-            @focus="searchFocused = true"
+            @focus="onSearchFocus"
             @blur="onSearchBlur"
             @input="onSearchInput"
           />
@@ -296,9 +327,14 @@ onBeforeUnmount(() => {
           <button v-else type="submit" class="bui-search-btn">搜索</button>
         </form>
 
-        <!-- Search Suggestions / History Popover -->
+        <!-- Search Suggestions / History / Optional Hotwords Popover -->
         <div
-          v-if="searchFocused && (suggestions.length > 0 || searchHistory.length > 0)"
+          v-if="
+            searchFocused &&
+            (suggestions.length > 0 ||
+              searchHistory.length > 0 ||
+              (settings.navigation.showSearchHotwords && !searchQuery && hotwords.length > 0))
+          "
           class="bui-popover bui-search-dropdown"
           @mousedown.prevent
         >
@@ -324,6 +360,23 @@ onBeforeUnmount(() => {
             <div class="bui-chip-row">
               <button
                 v-for="term in searchHistory"
+                :key="term"
+                type="button"
+                class="bui-chip"
+                @click="submitSearch(term)"
+              >
+                {{ term }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="settings.navigation.showSearchHotwords && !searchQuery && hotwords.length > 0">
+            <div class="bui-dropdown-title" style="margin-bottom: 6px">
+              <span>B 站热搜</span>
+            </div>
+            <div class="bui-chip-row">
+              <button
+                v-for="term in hotwords"
                 :key="term"
                 type="button"
                 class="bui-chip"
@@ -375,7 +428,7 @@ onBeforeUnmount(() => {
             >
               <a
                 class="bui-wl-item"
-                :href="`https://www.bilibili.com/list/watchlater?bvid=${item.bvid}`"
+                :href="`https://www.bilibili.com/list/watchlater?bvid=${encodeURIComponent(item.bvid)}`"
                 :target="linkTarget"
                 rel="noopener noreferrer"
               >
@@ -480,7 +533,12 @@ onBeforeUnmount(() => {
           >
             <template v-if="profile.isLogin">
               <div style="font-weight: 700; font-size: 13.5px">{{ profile.uname }}</div>
-              <div class="bui-row-sub">LV{{ profile.level }} · 硬币 {{ profile.money }}</div>
+              <div class="bui-row-sub">
+                LV{{ profile.level }} · 硬币 {{ profile.money }}
+                <template v-if="profile.following !== undefined && profile.follower !== undefined">
+                  · 关注 {{ profile.following }} · 粉丝 {{ profile.follower }}
+                </template>
+              </div>
               <a
                 class="bui-msg-link"
                 :href="`https://space.bilibili.com/${profile.mid}`"

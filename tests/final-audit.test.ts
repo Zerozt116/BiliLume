@@ -94,4 +94,13 @@ describe('120Hz Performance Budget Audit', () => {
     expect(lightOff.vars['--bui-glass-bg']).toContain('0.94');
     expect(darkOff.vars['--bui-glass-bg']).toContain('0.95');
   });
+
+  it('keeps early-state snapshot compact (< 6KB) and guards host rules against data-bui-native-peek', () => {
+    const snapshot = serializeEarlyState(DEFAULT_SETTINGS, true);
+    expect(snapshot.length).toBeLessThan(6000);
+    const parsed = JSON.parse(snapshot) as { hostCss: string };
+    expect(parsed.hostCss).toContain(':not([data-bui-native-peek="true"])');
+    expect(parsed.hostCss).toContain('color-scheme: dark');
+    expect(parsed.hostCss).toContain('[data-bui-wallpaper="true"]');
+  });
 });

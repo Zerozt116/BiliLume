@@ -41,8 +41,10 @@ function toggleNativePeek() {
   nativePeek.value = !nativePeek.value;
   if (nativePeek.value) {
     document.documentElement.dataset.buiSpaceNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
   } else {
     document.documentElement.removeAttribute('data-bui-space-native');
+    document.documentElement.removeAttribute('data-bui-native-peek');
     tagSpaceDomStructure(document);
   }
 }
@@ -82,7 +84,7 @@ onBeforeUnmount(() => {
     v-if="isSpaceActive"
     type="button"
     class="bui-space-peek-btn"
-    :title="nativePeek ? '切换回 BiliGlass 紧凑毛玻璃个人空间' : '临时对照原版个人空间'"
+    :title="nativePeek ? '切换回 BiliLume 紧凑毛玻璃个人空间' : '临时对照原版个人空间'"
     @click="toggleNativePeek"
   >
     <BuiIcon name="layout" :size="14" />

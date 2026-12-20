@@ -1,7 +1,7 @@
 <script lang="ts">
-import type { VideoPreviewData } from '../../../src/utils/bg-proxy';
+import { createPreviewDataCache } from '../../../src/utils/preview-cache';
 
-const libraryPreviewCache = new Map<string, VideoPreviewData>();
+const libraryPreviewCache = createPreviewDataCache();
 </script>
 
 <script setup lang="ts">
@@ -9,7 +9,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { formatCount, formatDuration } from '../../../src/adapters/home/feed';
 import type { LibraryCard } from '../../../src/adapters/library/library';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
-import type { BgProxyRequest, BgProxyResponse } from '../../../src/utils/bg-proxy';
+import type { BgProxyRequest, BgProxyResponse, VideoPreviewData } from '../../../src/utils/bg-proxy';
 
 const props = defineProps<{
   card: LibraryCard;
@@ -169,6 +169,7 @@ function onVideoError() {
       }
     });
   } else {
+    if (props.card.bvid) libraryPreviewCache.delete(props.card.bvid);
     isLoadingPreview.value = false;
     videoPlaying.value = false;
   }

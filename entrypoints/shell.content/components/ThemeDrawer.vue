@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../../src/adapters/registry';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
+import BuiLogo from '../../../src/components/BuiLogo.vue';
 import {
   clearLocalWallpaper,
   saveLocalWallpaper,
@@ -27,21 +28,26 @@ const emit = defineEmits<{
 }>();
 
 const hexDraft = ref(props.settings.theme.customAccentHex);
+const hexFocused = ref(false);
 const hexInvalid = ref(false);
-const wallpaperUrlDraft = ref(props.settings.theme.wallpaper.url);
+const wallpaperUrlDraft = ref(
+  props.settings.theme.wallpaper.source === 'url' ? props.settings.theme.wallpaper.url : '',
+);
 
 watch(
   () => props.settings.theme.customAccentHex,
   (val) => {
-    hexDraft.value = val;
-    hexInvalid.value = false;
+    if (!hexFocused.value) {
+      hexDraft.value = val;
+      hexInvalid.value = false;
+    }
   },
 );
 
 watch(
-  () => props.settings.theme.wallpaper.url,
-  (val) => {
-    wallpaperUrlDraft.value = val;
+  [() => props.settings.theme.wallpaper.source, () => props.settings.theme.wallpaper.url],
+  ([source, val]) => {
+    wallpaperUrlDraft.value = source === 'url' ? val : '';
   },
 );
 
@@ -73,11 +79,28 @@ function onNativeColorInput(e: Event) {
 }
 
 function onHexInput() {
-  const normalized = normalizeHex(hexDraft.value);
-  if (!normalized) {
-    hexInvalid.value = true;
+  const raw = hexDraft.value.trim();
+  if (/^(?:#)?[0-9a-fA-F]{6}$/.test(raw)) {
+    const normalized = normalizeHex(raw);
+    if (!normalized) return;
+    hexInvalid.value = false;
+    void updateSettings((d) => {
+      d.theme.colorSource = 'custom';
+      d.theme.customAccentHex = normalized;
+    });
     return;
   }
+  hexInvalid.value = raw.length > 0 && !/^(?:#)?[0-9a-fA-F]{0,6}$/.test(raw);
+}
+
+function commitHexInput(isBlur = false) {
+  if (isBlur) hexFocused.value = false;
+  const normalized = normalizeHex(hexDraft.value);
+  if (!normalized) {
+    hexInvalid.value = hexDraft.value.trim().length > 0;
+    return;
+  }
+  hexDraft.value = normalized;
   hexInvalid.value = false;
   void updateSettings((d) => {
     d.theme.colorSource = 'custom';
@@ -144,10 +167,16 @@ function commitWallpaperUrl() {
 }
 
 function onLocalWallpaperFile(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
+  if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+    input.value = '';
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => {
+    input.value = '';
     if (typeof reader.result !== 'string') return;
     void saveLocalWallpaper(reader.result).then(() =>
       updateSettings((d) => {
@@ -191,7 +220,7 @@ function togglePage(pageId: PageId) {
   });
 }
 
-function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
+function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll' | 'showSearchHotwords') {
   void updateSettings((d) => {
     d.navigation[key] = !d.navigation[key];
   });
@@ -212,11 +241,11 @@ function toggleVideoAutoWidescreen() {
 
 <template>
   <div v-if="open" class="bui-drawer-backdrop" @click="emit('close')" />
-  <aside v-if="open" class="bui-drawer" aria-label="BiliGlass 外观与主题色设置">
+  <aside v-if="open" class="bui-drawer" aria-label="BiliLume 外观与主题色设置">
     <div class="bui-drawer-head">
       <span class="bui-drawer-title">
-        <BuiIcon name="palette" :size="16" />
-        <span>BiliGlass 外观与主题色</span>
+        <BuiLogo :size="20" variant="badge" />
+        <span>BiliLume · 浮光 外观与主题色</span>
       </span>
       <button type="button" class="bui-icon-btn" title="关闭" @click="emit('close')">
         <BuiIcon name="close" :size="16" />
@@ -295,7 +324,11 @@ function toggleVideoAutoWidescreen() {
               :class="{ 'is-invalid': hexInvalid }"
               placeholder="#FB7299"
               maxlength="7"
+              @focus="hexFocused = true"
               @input="onHexInput"
+              @change="commitHexInput(false)"
+              @blur="commitHexInput(true)"
+              @keydown.enter.prevent="commitHexInput(false)"
             />
             <button type="button" class="bui-save-btn" @click="saveCurrentCustomColor">保存</button>
           </div>
@@ -441,6 +474,15 @@ function toggleVideoAutoWidescreen() {
             class="bui-toggle"
             :class="{ 'is-on': settings.navigation.autoHideOnScroll }"
             @click="toggleNavFlag('autoHideOnScroll')"
+          />
+        </div>
+        <div class="bui-row-switch">
+          <span>搜索下拉显示 B 站热搜词</span>
+          <button
+            type="button"
+            class="bui-toggle"
+            :class="{ 'is-on': settings.navigation.showSearchHotwords }"
+            @click="toggleNavFlag('showSearchHotwords')"
           />
         </div>
         <div class="bui-row-switch">

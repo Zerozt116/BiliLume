@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
   buildMomentsStyleCss,
   MOMENTS_STYLE_ELEMENT_ID,
+  removeMomentsCommentsShadowStyles,
   tagMomentsDomStructure,
   toggleMomentsVideoOnlyFilter,
   untagMomentsDomStructure,
@@ -15,6 +16,7 @@ import { buildShadowTokenCss } from '../../src/theme/tokens';
 const props = defineProps<{
   currentUrl: string;
   systemPrefersDark: boolean;
+  nativeTabLabel: string | null;
   updateShadowTokens: (css: string) => void;
   onActiveChange: (active: boolean, nativePeek: boolean) => void;
 }>();
@@ -50,15 +52,29 @@ function toggleNativePeek() {
   nativePeek.value = !nativePeek.value;
   if (nativePeek.value) {
     document.documentElement.dataset.buiMomentsNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+    removeMomentsCommentsShadowStyles(document);
     if (videoOnly.value) {
       videoOnly.value = false;
       toggleMomentsVideoOnlyFilter(document, false);
     }
   } else {
     document.documentElement.removeAttribute('data-bui-moments-native');
+    document.documentElement.removeAttribute('data-bui-native-peek');
     tagMomentsDomStructure(document);
   }
 }
+
+watch(
+  () => props.nativeTabLabel,
+  (label) => {
+    if (!label || !videoOnly.value) return;
+    if (label !== '视频投稿') {
+      videoOnly.value = false;
+      document.documentElement.removeAttribute('data-bui-moments-video-only');
+    }
+  },
+);
 
 watch(
   [() => props.systemPrefersDark, settings],
@@ -107,7 +123,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="bui-moments-pill-btn"
-      :title="nativePeek ? '切换回 BiliGlass 居中沉浸动态流' : '临时对照原版动态页'"
+      :title="nativePeek ? '切换回 BiliLume 居中沉浸动态流' : '临时对照原版动态页'"
       @click="toggleNativePeek"
     >
       <BuiIcon name="layout" :size="14" />

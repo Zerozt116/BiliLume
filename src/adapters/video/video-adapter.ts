@@ -78,12 +78,12 @@ export function tagVideoDomStructure(doc: Document = document): void {
     '.recommend-list-v1 > *, .rec-list > *, .recommend-list-container > *',
   );
   for (const item of Array.from(sidebarItems)) {
-    if (item.dataset.buiVideoClutter === 'true') continue;
     const hasClutterLink = Boolean(item.querySelector(CLUTTER_LINK_SELECTOR));
-    if (!hasClutterLink) continue;
     const hasRealVideoLink = Boolean(item.querySelector(REAL_VIDEO_LINK_SELECTOR));
-    if (!hasRealVideoLink) {
+    if (hasClutterLink && !hasRealVideoLink) {
       item.dataset.buiVideoClutter = 'true';
+    } else {
+      item.removeAttribute('data-bui-video-clutter');
     }
   }
 
@@ -100,11 +100,19 @@ export function tagVideoDomStructure(doc: Document = document): void {
   }
 }
 
+export function removeVideoCommentsShadowStyles(doc: Document = document): void {
+  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
+  for (const host of Array.from(commentHosts)) {
+    host.shadowRoot?.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)?.remove();
+  }
+}
+
 /**
  * Removes all injected video styles, clutter tags, and <bili-comments> ShadowRoot styles.
  */
 export function untagVideoDomStructure(doc: Document = document): void {
   doc.documentElement.removeAttribute('data-bui-video-native');
+  doc.documentElement.removeAttribute('data-bui-native-peek');
   doc.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
 
   const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-video-clutter]');
@@ -112,10 +120,7 @@ export function untagVideoDomStructure(doc: Document = document): void {
     el.removeAttribute('data-bui-video-clutter');
   }
 
-  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
-  for (const host of Array.from(commentHosts)) {
-    host.shadowRoot?.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)?.remove();
-  }
+  removeVideoCommentsShadowStyles(doc);
 }
 
 /**
@@ -147,13 +152,17 @@ ${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen)
 }
 
 /* Reset frame in web-fullscreen, fullscreen, and mini-player */
-html[data-bui-active="true"][data-bui-page="video"] .bpx-player-container[data-screen="web"],
-html[data-bui-active="true"][data-bui-page="video"] .bpx-player-container[data-screen="full"],
-html[data-bui-active="true"][data-bui-page="video"] .bpx-player-container[data-screen="mini"],
-html[data-bui-active="true"][data-bui-page="video"][data-bui-fullscreen="true"] .bpx-player-container {
+${S} .bpx-player-container[data-screen="web"],
+${S} .bpx-player-container[data-screen="full"],
+${S}[data-bui-fullscreen="true"] .bpx-player-container {
   border-radius: 0 !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+${S} .bpx-player-container[data-screen="mini"] {
+  border-radius: 10px !important;
+  border: 1px solid var(--bui-glass-border) !important;
 }
 
 /* Danmaku sending bar in normal / widescreen mode (no backdrop-filter inside player) */
@@ -325,7 +334,34 @@ ${S} bili-comments {
   --bg1: transparent;
   --bg2: var(--bui-btn-secondary-bg);
   --bg3: var(--bui-glass-bg-elevated);
+  --bg1_float: var(--bui-glass-bg-elevated);
+  --graph_bg_regular: var(--bui-btn-secondary-bg);
+  --graph_bg_thin: var(--bui-btn-secondary-bg);
+  --text1: var(--bui-text-1);
+  --text2: var(--bui-text-2);
+  --text3: var(--bui-text-3);
+  --line_regular: var(--bui-divider);
+  --line_light: var(--bui-divider);
+  --brand_pink: var(--bui-accent);
+  --Pi5: var(--bui-accent);
+  --Lb5: var(--bui-accent);
   display: block;
+}
+
+/* Prevent nested backdrop-filter and double borders/padding on compound parent-child wrappers */
+${S} :is(#viewbox_report, .video-info-container) :is(#viewbox_report, .video-info-container),
+${S} :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1) :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1),
+${S} :is(#commentapp, #comment, .comment-m-v1) :is(#commentapp, #comment, .comment-m-v1),
+${S} :is(#v_upinfo, .up-panel-container) :is(#v_upinfo, .up-panel-container, .membersinfo-upcard-wrap),
+${S} :is(.playlist-video-action-list-container, .action-list-container) :is(.playlist-video-action-list-container, .action-list-container),
+${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-container, .recommend-list-v1) {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 ${S} .bb-comment,
@@ -518,8 +554,9 @@ ${S} .collection-m-exp,
 ${S} .coin-operated-m-exp,
 ${S} .bili-modal,
 ${S} .vui_dialog,
-${S} .vui_popover,
-${S} .van-popover,
+${S} .vui_popover-content,
+${S} .van-popover.el-popper,
+${S} .van-popper,
 ${S} .video-share-popover,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;

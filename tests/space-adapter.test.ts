@@ -111,7 +111,8 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('[data-bui-space-btn="primary"] *');
     expect(css).toContain('border-radius: 8px !important');
     expect(css).toContain(':is(div, span, button, a)');
-    expect(css).toContain('.vui_popover:not(:has([data-bui-space-btn]))');
+    expect(css).toContain('.vui_popover-content');
+    expect(css).toContain('[data-bui-space-banner="true"] > :is(img, picture, video, canvas)');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
   });
 
@@ -396,5 +397,26 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(document.getElementById('div-pop')?.getAttribute('data-bui-space-btn')).toBeNull();
     expect(document.getElementById('div-pop-menu')?.getAttribute('data-bui-space-btn')).toBeNull();
     expect(document.getElementById('div-pill')?.getAttribute('data-bui-space-btn')).toBe('primary');
+  });
+
+  it('tags single-video known grids and 1-child cell-wrapped card grids', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo"><div class="bili-avatar"></div></div>
+        <main class="space-main">
+          <div class="video-list" id="single-grid">
+            <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1ONE111222">Only 1</a></div>
+          </div>
+          <div class="custom-grid" id="wrapped-grid">
+            <div class="cell-wrap"><div class="bili-video-card"><a href="//www.bilibili.com/video/BV1WRP1">W1</a></div></div>
+            <div class="cell-wrap"><div class="bili-video-card"><a href="//www.bilibili.com/video/BV1WRP2">W2</a></div></div>
+          </div>
+        </main>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+    expect(document.getElementById('single-grid')?.getAttribute('data-bui-space-grid')).toBe('true');
+    expect(document.getElementById('wrapped-grid')?.getAttribute('data-bui-space-grid')).toBe('true');
   });
 });

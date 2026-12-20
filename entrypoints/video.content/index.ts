@@ -1,4 +1,5 @@
-import { createApp, h, reactive } from 'vue';
+import { createApp, h, reactive, watch } from 'vue';
+import { isPageEnabled } from '../../src/adapters/registry';
 import {
   extractVideoIdentityKey,
   tagVideoDomStructure,
@@ -6,18 +7,20 @@ import {
   untagVideoDomStructure,
 } from '../../src/adapters/video/video-adapter';
 import { useSettingsStore } from '../../src/stores/settings';
-import { isPlayerFullscreen } from '../../src/utils/dom';
+import { isPlayerFullscreen, isPlayerWidescreen } from '../../src/utils/dom';
 import VideoOverlay from './VideoOverlay.vue';
 import './style.css';
 
 const AUTO_WIDE_MAX_ATTEMPTS = 16;
+const AUTO_WIDE_MAX_CLICKS = 3;
 const AUTO_WIDE_INTERVAL_MS = 300;
 
 export default defineContentScript({
   matches: ['*://www.bilibili.com/*'],
+  runAt: 'document_end',
   cssInjectionMode: 'ui',
   async main(ctx) {
-    const { ready } = useSettingsStore();
+    const { ready, settings } = useSettingsStore();
     await ready();
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -34,6 +37,9 @@ export default defineContentScript({
     let appliedAutoWideKey = '';
     let autoWideTimer: number | null = null;
     let rafId: number | null = null;
+    let fsRafId: number | null = null;
+    let observerConnected = false;
+    let mounted = false;
 
     function clearAutoWideTimer() {
       if (autoWideTimer !== null) {
@@ -54,6 +60,7 @@ export default defineContentScript({
       if (appliedAutoWideKey === key) return;
 
       let attempts = 0;
+      let clickCount = 0;
       const runAttempt = () => {
         autoWideTimer = null;
         if (!videoActive || videoNativePeek || !autoWidescreenEnabled) return;
@@ -61,9 +68,16 @@ export default defineContentScript({
         if (!latestKey || latestKey !== key || appliedAutoWideKey === key) return;
 
         const res = tryTriggerAutoWidescreen(document);
-        if (res === 'triggered' || res === 'already-wide') {
+        if (res === 'already-wide') {
           appliedAutoWideKey = key;
           return;
+        }
+        if (res === 'triggered') {
+          clickCount += 1;
+          if (isPlayerWidescreen(document) || clickCount >= AUTO_WIDE_MAX_CLICKS) {
+            appliedAutoWideKey = key;
+            return;
+          }
         }
         attempts += 1;
         if (attempts < AUTO_WIDE_MAX_ATTEMPTS) {
@@ -84,34 +98,66 @@ export default defineContentScript({
       });
     };
 
-    const syncFullscreen = () => {
+    const syncFullscreenNow = () => {
+      if (!videoActive) return;
       state.isFullscreen = isPlayerFullscreen(document);
     };
 
+    const scheduleFullscreenSync = () => {
+      if (!videoActive || fsRafId !== null) return;
+      fsRafId = window.requestAnimationFrame(() => {
+        fsRafId = null;
+        syncFullscreenNow();
+      });
+    };
+
     const domObserver = new MutationObserver(() => {
-      syncFullscreen();
+      scheduleFullscreenSync();
       scheduleTag();
     });
-    if (document.body) {
+
+    const connectObserver = () => {
+      if (observerConnected || !document.body) return;
       domObserver.observe(document.body, {
         childList: true,
         subtree: true,
         attributes: true,
         attributeFilter: ['class', 'data-screen'],
       });
-    }
+      observerConnected = true;
+    };
+
+    const disconnectObserver = () => {
+      if (observerConnected) {
+        domObserver.disconnect();
+        observerConnected = false;
+      }
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (fsRafId !== null) {
+        window.cancelAnimationFrame(fsRafId);
+        fsRafId = null;
+      }
+    };
 
     const ui = await createShadowRootUi(ctx, {
       name: 'bili-glass-video-overlay',
       position: 'overlay',
       zIndex: 2147482998,
       onMount(container, shadow) {
-        const tokenStyle = document.createElement('style');
-        tokenStyle.id = 'bui-video-shadow-tokens';
-        shadow.appendChild(tokenStyle);
+        let tokenStyle = shadow.getElementById(
+          'bui-video-shadow-tokens',
+        ) as HTMLStyleElement | null;
+        if (!tokenStyle) {
+          tokenStyle = document.createElement('style');
+          tokenStyle.id = 'bui-video-shadow-tokens';
+          shadow.appendChild(tokenStyle);
+        }
 
         const updateShadowTokens = (css: string) => {
-          tokenStyle.textContent = css;
+          if (tokenStyle) tokenStyle.textContent = css;
         };
 
         const app = createApp({
@@ -145,16 +191,40 @@ export default defineContentScript({
       },
     });
 
-    ui.mount();
+    const stopWatch = watch(
+      [() => state.currentUrl, settings],
+      () => {
+        const route = isPageEnabled(state.currentUrl, settings.value);
+        const shouldMount = route.pageId === 'video' && route.active;
+        if (shouldMount) {
+          connectObserver();
+          if (!mounted) {
+            ui.mount();
+            mounted = true;
+          }
+          syncFullscreenNow();
+        } else {
+          videoActive = false;
+          clearAutoWideTimer();
+          disconnectObserver();
+          if (mounted) {
+            ui.remove();
+            mounted = false;
+          }
+          untagVideoDomStructure(document);
+        }
+      },
+      { immediate: true, deep: true },
+    );
 
     ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => {
       state.currentUrl = newUrl.href;
-      syncFullscreen();
+      syncFullscreenNow();
       scheduleTag();
       scheduleAutoWidescreenCheck(false);
     });
 
-    ctx.addEventListener(document, 'fullscreenchange', syncFullscreen);
+    ctx.addEventListener(document, 'fullscreenchange', syncFullscreenNow);
 
     const onMediaChange = (e: MediaQueryListEvent) => {
       state.systemPrefersDark = e.matches;
@@ -162,10 +232,14 @@ export default defineContentScript({
     mediaQuery.addEventListener('change', onMediaChange);
 
     ctx.onInvalidated(() => {
+      stopWatch();
       clearAutoWideTimer();
-      domObserver.disconnect();
+      disconnectObserver();
       mediaQuery.removeEventListener('change', onMediaChange);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (mounted) {
+        ui.remove();
+        mounted = false;
+      }
       untagVideoDomStructure(document);
     });
   },

@@ -121,6 +121,38 @@ describe('tagSearchDomStructure & untagSearchDomStructure', () => {
     untagSearchDomStructure(document);
     expect(document.querySelector('[data-bui-search-hidden-header]')).toBeNull();
   });
+
+  it('never hides .search-header during early hydration before tabs mount and clears stale ad tags on recycled Vue cells', () => {
+    document.body.innerHTML = `
+      <div id="i_cecream">
+        <div class="search-layout">
+          <div class="search-header" id="early-header">
+            <div class="search-input-container"><input /></div>
+          </div>
+          <div class="video-list">
+            <div class="col_3" id="recycled-cell">
+              <div class="bili-video-card"><a href="https://cm.bilibili.com/ad/1">Ad</a></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagSearchDomStructure(document);
+    expect(
+      document.getElementById('early-header')?.getAttribute('data-bui-search-hidden-header'),
+    ).toBeNull();
+    expect(document.getElementById('recycled-cell')?.getAttribute('data-bui-search-ad')).toBe(
+      'true',
+    );
+
+    // Simulate Vue pagination recycling #recycled-cell into an organic video card
+    const cell = document.getElementById('recycled-cell')!;
+    cell.innerHTML =
+      '<div class="bili-video-card"><a href="https://www.bilibili.com/video/BV1ORG111">Organic</a></div>';
+    tagSearchDomStructure(document);
+    expect(cell.getAttribute('data-bui-search-ad')).toBeNull();
+  });
 });
 
 describe('buildSearchStyleCss', () => {

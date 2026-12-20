@@ -17,6 +17,14 @@ const initializedRef = ref(false);
 
 let listenerBound = false;
 
+export function isValidWallpaperDataUrl(val: unknown): val is string {
+  return (
+    typeof val === 'string' &&
+    val.length <= 15_000_000 &&
+    /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(val)
+  );
+}
+
 async function loadInitialState(): Promise<void> {
   try {
     const result = await browser.storage.local.get([
@@ -24,10 +32,8 @@ async function loadInitialState(): Promise<void> {
       WALLPAPER_DATA_STORAGE_KEY,
     ]);
     settingsRef.value = mergeSettings(result[SETTINGS_STORAGE_KEY]);
-    localWallpaperRef.value =
-      typeof result[WALLPAPER_DATA_STORAGE_KEY] === 'string'
-        ? result[WALLPAPER_DATA_STORAGE_KEY]
-        : '';
+    const rawWp = result[WALLPAPER_DATA_STORAGE_KEY];
+    localWallpaperRef.value = isValidWallpaperDataUrl(rawWp) ? rawWp : '';
   } catch {
     settingsRef.value = mergeSettings(DEFAULT_SETTINGS);
   } finally {
@@ -42,10 +48,8 @@ async function loadInitialState(): Promise<void> {
         settingsRef.value = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
       }
       if (changes[WALLPAPER_DATA_STORAGE_KEY]) {
-        localWallpaperRef.value =
-          typeof changes[WALLPAPER_DATA_STORAGE_KEY].newValue === 'string'
-            ? changes[WALLPAPER_DATA_STORAGE_KEY].newValue
-            : '';
+        const nextWp = changes[WALLPAPER_DATA_STORAGE_KEY].newValue;
+        localWallpaperRef.value = isValidWallpaperDataUrl(nextWp) ? nextWp : '';
       }
     });
   }
@@ -73,6 +77,7 @@ export async function updateSettings(
 }
 
 export async function saveLocalWallpaper(dataUrl: string): Promise<void> {
+  if (!isValidWallpaperDataUrl(dataUrl)) return;
   localWallpaperRef.value = dataUrl;
   await browser.storage.local.set({ [WALLPAPER_DATA_STORAGE_KEY]: dataUrl });
 }
@@ -123,17 +128,26 @@ export function syncDocumentTheme(
   }
 
   const wp = settings.theme.wallpaper;
-  const resolvedUrl =
-    wp.enabled && wp.source === 'local'
-      ? localWallpaperDataUrl
-      : wp.enabled && wp.source === 'url'
-        ? wp.url
-        : '';
+  let resolvedUrl = '';
+  if (wp.enabled && wp.source === 'local' && isValidWallpaperDataUrl(localWallpaperDataUrl)) {
+    resolvedUrl = localWallpaperDataUrl;
+  } else if (wp.enabled && wp.source === 'url' && wp.url && !wp.url.startsWith('bui-local:')) {
+    try {
+      const parsed = new URL(wp.url);
+      if (parsed.protocol === 'https:') {
+        resolvedUrl = parsed.href;
+      }
+    } catch {
+      resolvedUrl = '';
+    }
+  }
 
   const existingLayer = doc.getElementById('bui-wallpaper-layer');
   if (!resolvedUrl) {
     existingLayer?.remove();
+    doc.documentElement.removeAttribute('data-bui-wallpaper');
   } else {
+    doc.documentElement.dataset.buiWallpaper = 'true';
     let layer = existingLayer as HTMLDivElement | null;
     if (!layer) {
       layer = doc.createElement('div');
@@ -144,17 +158,21 @@ export function syncDocumentTheme(
       doc.documentElement.dataset.buiTheme === 'dark'
         ? `rgba(8, 10, 15, ${wp.dimOpacity})`
         : `rgba(245, 247, 252, ${wp.dimOpacity})`;
-    layer.style.cssText = [
-      'position:fixed',
-      'inset:-24px',
-      'z-index:-1',
-      'pointer-events:none',
-      `background-image:linear-gradient(${dimColor}, ${dimColor}), url("${resolvedUrl.replace(/"/g, '\\"')}")`,
-      'background-size:cover',
-      'background-position:center',
-      `filter:blur(${wp.blurPx}px)`,
-      'transform:scale(1.04)',
-    ].join(';');
+    const safeCssUrl = resolvedUrl.replace(/[\r\n\f]/g, '').replace(/[\\"]/g, '\\$&');
+    layer.setAttribute(
+      'style',
+      [
+        'position:fixed',
+        'inset:-24px',
+        'z-index:-1',
+        'pointer-events:none',
+        `background-image:linear-gradient(${dimColor}, ${dimColor}), url("${safeCssUrl}")`,
+        'background-size:cover',
+        'background-position:center',
+        `filter:blur(${wp.blurPx}px)`,
+        'transform:scale(1.04)',
+      ].join(';'),
+    );
   }
 
   return true;

@@ -35,6 +35,8 @@ export function tagMomentsDomStructure(doc: Document = document): void {
     const hasAd = Boolean(item.querySelector(AD_DYNAMIC_SELECTOR));
     if (hasAd && !hasVideo) {
       item.dataset.buiMomentsAd = 'true';
+    } else {
+      item.removeAttribute('data-bui-moments-ad');
     }
   }
 
@@ -79,11 +81,27 @@ export function toggleMomentsVideoOnlyFilter(
   }
 }
 
+export function readActiveMomentsTabLabel(doc: Document = document): string | null {
+  const active = doc.querySelector<HTMLElement>(
+    '.bili-dyn-list-tabs .bili-dyn-list-tabs__item.active',
+  );
+  if (!active) return null;
+  return (active.textContent ?? '').trim();
+}
+
+export function removeMomentsCommentsShadowStyles(doc: Document = document): void {
+  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
+  for (const host of Array.from(commentHosts)) {
+    host.shadowRoot?.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)?.remove();
+  }
+}
+
 /**
  * Removes all injected moments styles, tags, and <bili-comments> ShadowRoot styles.
  */
 export function untagMomentsDomStructure(doc: Document = document): void {
   doc.documentElement.removeAttribute('data-bui-moments-native');
+  doc.documentElement.removeAttribute('data-bui-native-peek');
   doc.documentElement.removeAttribute('data-bui-moments-video-only');
   doc.getElementById(MOMENTS_STYLE_ELEMENT_ID)?.remove();
 
@@ -95,10 +113,7 @@ export function untagMomentsDomStructure(doc: Document = document): void {
     el.removeAttribute('data-bui-moments-ad');
   }
 
-  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
-  for (const host of Array.from(commentHosts)) {
-    host.shadowRoot?.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)?.remove();
-  }
+  removeMomentsCommentsShadowStyles(doc);
 }
 
 /**
@@ -349,6 +364,17 @@ ${S} bili-comments {
   --bg1: transparent;
   --bg2: var(--bui-btn-secondary-bg);
   --bg3: var(--bui-glass-bg-elevated);
+  --bg1_float: var(--bui-glass-bg-elevated);
+  --graph_bg_regular: var(--bui-btn-secondary-bg);
+  --graph_bg_thin: var(--bui-btn-secondary-bg);
+  --text1: var(--bui-text-1);
+  --text2: var(--bui-text-2);
+  --text3: var(--bui-text-3);
+  --line_regular: var(--bui-divider);
+  --line_light: var(--bui-divider);
+  --brand_pink: var(--bui-accent);
+  --Pi5: var(--bui-accent);
+  --Lb5: var(--bui-accent);
   background: transparent !important;
 }
 
@@ -359,7 +385,7 @@ ${S} .bili-dyn-item__panel {
 /* Dark-mode safe modals & popovers on t.bilibili.com */
 ${S} .bili-modal,
 ${S} .vui_dialog,
-${S} .vui_popover,
+${S} .vui_popover-content,
 ${S} .bili-dyn-more__menu,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;

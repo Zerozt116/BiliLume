@@ -143,8 +143,20 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
     }
   });
 
-  // 1. Label-based tagging across all Space top-header elements (excluding main content & navbar)
-  const nodes = root.querySelectorAll<HTMLElement>('button, a, div, span');
+  // 1. Label-based tagging across top-header subtrees only (skipping main content & navbar subtrees)
+  const nodes: HTMLElement[] = [];
+  const collectHeaderNodes = (container: HTMLElement) => {
+    for (const child of Array.from(container.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      if (child.matches(CONTENT_EXCLUDE_SELECTOR) || child.matches(POPOVER_MENU_SELECTOR)) continue;
+      const tag = child.tagName.toUpperCase();
+      if (tag === 'BUTTON' || tag === 'A' || tag === 'DIV' || tag === 'SPAN') {
+        nodes.push(child);
+      }
+      collectHeaderNodes(child);
+    }
+  };
+  collectHeaderNodes(root);
   for (const node of nodes) {
     if (isUnsafeButtonContainer(node, root)) continue;
     if (node.closest(CONTENT_EXCLUDE_SELECTOR)) continue;
@@ -315,23 +327,29 @@ export function tagSpaceDomStructure(doc: Document): void {
     navbar.dataset.buiSpaceNavbar = 'true';
   }
 
-  // 4. Video Grids (any parent container holding >= 2 .bili-video-card or .small-item cards)
+  // 4. Video Grids (supports direct card lists, 1-child cell wrappers, and single-video lists)
+  const KNOWN_GRID_SELECTOR = '.video-list, .cube-list, .fav-video-list, .submit-video-list';
   const cardEls = root.querySelectorAll<HTMLElement>('.bili-video-card, .small-item');
   const parentCounts = new Map<HTMLElement, number>();
   for (const card of cardEls) {
-    const parent = card.parentElement;
-    if (!parent) continue;
-    parentCounts.set(parent, (parentCounts.get(parent) ?? 0) + 1);
+    const cell = card.parentElement;
+    if (!cell) continue;
+    const grid =
+      cell.parentElement && cell.children.length === 1 && !cell.matches(KNOWN_GRID_SELECTOR)
+        ? cell.parentElement
+        : cell;
+    parentCounts.set(grid, (parentCounts.get(grid) ?? 0) + 1);
   }
-  for (const [parent, count] of parentCounts.entries()) {
-    if (count >= 2 && parent.dataset.buiSpaceGrid !== 'true') {
-      parent.dataset.buiSpaceGrid = 'true';
+  for (const [grid, count] of parentCounts.entries()) {
+    if ((count >= 2 || grid.matches(KNOWN_GRID_SELECTOR)) && grid.dataset.buiSpaceGrid !== 'true') {
+      grid.dataset.buiSpaceGrid = 'true';
     }
   }
 }
 
 export function untagSpaceDomStructure(doc: Document): void {
   doc.documentElement.removeAttribute('data-bui-space-native');
+  doc.documentElement.removeAttribute('data-bui-native-peek');
   doc.getElementById(SPACE_STYLE_ELEMENT_ID)?.remove();
 
   for (const attr of SPACE_TAG_ATTRS) {
@@ -399,6 +417,10 @@ ${S} [data-bui-space-banner="true"] {
   border-radius: 18px !important;
   background-image: none !important;
   background: transparent !important;
+}
+
+${S} [data-bui-space-banner="true"] > :is(img, picture, video, canvas) {
+  display: none !important;
 }
 
 ${S} [data-bui-space-hero="true"] {
@@ -695,8 +717,16 @@ ${S} [data-bui-space-grid="true"] {
   }
 }
 
+${S} [data-bui-space-grid="true"] > * {
+  width: 100% !important;
+  margin: 0 !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
 ${S} [data-bui-space-grid="true"] > .bili-video-card,
-${S} [data-bui-space-grid="true"] > .small-item {
+${S} [data-bui-space-grid="true"] > .small-item,
+${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
   width: 100% !important;
   margin: 0 !important;
   padding: 8px !important;
@@ -713,7 +743,8 @@ ${S} [data-bui-space-grid="true"] > .small-item {
 }
 
 ${S} [data-bui-space-grid="true"] > .bili-video-card:hover,
-${S} [data-bui-space-grid="true"] > .small-item:hover {
+${S} [data-bui-space-grid="true"] > .small-item:hover,
+${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item):hover {
   transform: translateY(-3px) !important;
   border-color: var(--bui-accent-border) !important;
 }
@@ -756,12 +787,12 @@ ${S} .bili-dyn-item {
 }
 
 /* ===== 4. DARK-MODE & FROSTED GLASS FIX FOR SECONDARY MODALS & POPOVERS ===== */
-html[data-bui-active="true"][data-bui-page="space"] .vui_dialog,
-html[data-bui-active="true"][data-bui-page="space"] .bili-modal,
-html[data-bui-active="true"][data-bui-page="space"] .relation-modal,
-html[data-bui-active="true"][data-bui-page="space"] .fav-dialog,
-html[data-bui-active="true"][data-bui-page="space"] .vui_popover:not(:has([data-bui-space-btn])),
-html[data-bui-active="true"][data-bui-page="space"] [role="dialog"] {
+${S} .vui_dialog,
+${S} .bili-modal,
+${S} .relation-modal,
+${S} .fav-dialog,
+${S} .vui_popover-content,
+${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
   -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
@@ -771,9 +802,9 @@ html[data-bui-active="true"][data-bui-page="space"] [role="dialog"] {
   box-shadow: var(--bui-glass-shadow) !important;
 }
 
-html[data-bui-active="true"][data-bui-page="space"] .vui_dialog *,
-html[data-bui-active="true"][data-bui-page="space"] .bili-modal *,
-html[data-bui-active="true"][data-bui-page="space"] .relation-modal * {
+${S} .vui_dialog *,
+${S} .bili-modal *,
+${S} .relation-modal * {
   border-color: var(--bui-divider);
 }
 
