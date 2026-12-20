@@ -132,6 +132,8 @@ export function deriveThemePalette(
     '--bui-text-2': isLight ? '#525A6B' : '#9CA8BE',
     '--bui-text-3': isLight ? '#858E9F' : '#6D788D',
     '--bui-divider': isLight ? 'rgba(15, 23, 42, 0.09)' : 'rgba(255, 255, 255, 0.10)',
+    '--bui-btn-secondary-bg': isLight ? 'rgba(15, 23, 42, 0.07)' : 'rgba(255, 255, 255, 0.10)',
+    '--bui-btn-secondary-border': isLight ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.22)',
 
     '--bui-ambient-1': ambient1,
     '--bui-ambient-2': ambient2,

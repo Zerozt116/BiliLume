@@ -100,6 +100,9 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('.bili-modal');
     expect(css).toContain('-webkit-text-fill-color: var(--bui-text-2) !important');
     expect(css).toContain('#h-sign');
+    expect(css).toContain('a[href*="message.bilibili.com"]');
+    expect(css).toContain('var(--bui-btn-secondary-bg)');
+    expect(css).toContain('var(--bui-btn-secondary-border)');
   });
 
   it('walks up past .bili-avatar to tag full hashed-class profile header container, never .bili-avatar itself', () => {

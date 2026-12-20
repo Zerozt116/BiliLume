@@ -228,6 +228,69 @@ ${S} [data-bui-space-hero="true"] input:focus {
   border-radius: 8px !important;
 }
 
+/* High-contrast secondary / ghost action buttons ("发消息", "已关注", more-menu) */
+${S} a[href*="message.bilibili.com"],
+${S} .h-message,
+${S} .h-unfollow,
+${S} .h-f-btn:not(.h-follow):not([class*="charge"]),
+${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue),
+${S} [data-bui-space-hero="true"] [class*="message-btn"],
+${S} [data-bui-space-hero="true"] [class*="msg-btn"],
+${S} [data-bui-space-hero="true"] [class*="followed"],
+${S} [data-bui-space-hero="true"] button:not([class*="primary"]):not([class*="pink"]):not([class*="blue"]):not([class*="charge"]):not([class*="follow"]),
+${S} [class*="upinfo"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) {
+  background: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-btn-secondary-border) !important;
+  color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
+  text-shadow: none !important;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+${S} a[href*="message.bilibili.com"] *,
+${S} .h-message *,
+${S} .h-unfollow *,
+${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) *,
+${S} [data-bui-space-hero="true"] [class*="message-btn"] *,
+${S} [data-bui-space-hero="true"] [class*="msg-btn"] *,
+${S} [data-bui-space-hero="true"] [class*="followed"] * {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+}
+
+${S} a[href*="message.bilibili.com"]:hover,
+${S} .h-message:hover,
+${S} .h-unfollow:hover,
+${S} .h-f-btn:not(.h-follow):not([class*="charge"]):hover,
+${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue):hover,
+${S} [data-bui-space-hero="true"] [class*="message-btn"]:hover,
+${S} [data-bui-space-hero="true"] [class*="msg-btn"]:hover,
+${S} [data-bui-space-hero="true"] [class*="followed"]:hover {
+  background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
+  color: var(--bui-accent) !important;
+  -webkit-text-fill-color: var(--bui-accent) !important;
+}
+
+/* Primary follow button synced with user's custom theme color */
+${S} .h-follow,
+${S} [data-bui-space-hero="true"] .vui_button--primary,
+${S} [data-bui-space-hero="true"] .vui_button--pink,
+${S} [data-bui-space-hero="true"] .vui_button--blue {
+  background: var(--bui-accent) !important;
+  border-color: var(--bui-accent) !important;
+  color: var(--bui-accent-fg) !important;
+  -webkit-text-fill-color: var(--bui-accent-fg) !important;
+}
+
+${S} [data-bui-space-hero="true"] [class*="verify"],
+${S} [data-bui-space-hero="true"] [class*="official"],
+${S} [data-bui-space-hero="true"] [class*="ip"],
+${S} [data-bui-space-hero="true"] [class*="uid"] {
+  color: var(--bui-text-2) !important;
+  text-shadow: none !important;
+}
+
 /* ===== 2. STICKY CAPSULE SPACE NAVBAR (OFFSET BELOW TOP CAPSULE) ===== */
 ${S} [data-bui-space-navbar="true"] {
   position: sticky !important;

@@ -86,6 +86,8 @@ describe('deriveThemePalette & custom theme color safety', () => {
     expect(linked.vars['--bui-glass-blur']).toBe('16px');
     expect(neutral.vars['--bui-glass-blur']).toBe('0px');
     expect(linked.vars['--bui-ambient-1']).not.toBe(neutral.vars['--bui-ambient-1']);
+    expect(linked.vars['--bui-btn-secondary-bg']).toBeTruthy();
+    expect(linked.vars['--bui-btn-secondary-border']).toBeTruthy();
   });
 });
 
