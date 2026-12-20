@@ -1,5 +1,11 @@
 :host {
   all: initial;
+  position: relative !important;
+  z-index: 2147483640 !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: visible !important;
+  display: block !important;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei',
     system-ui, sans-serif;
   color: var(--bui-text-1, #181b24);

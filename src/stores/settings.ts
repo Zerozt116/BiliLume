@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, toRaw } from 'vue';
 import {
   applyEarlyStateToDocument,
   clearDocumentTheme,
@@ -11,7 +11,7 @@ export const SETTINGS_STORAGE_KEY = 'bui:settings-v1';
 export const WALLPAPER_DATA_STORAGE_KEY = 'bui:wallpaper-data';
 export const SEARCH_HISTORY_STORAGE_KEY = 'bui:search-history-v1';
 
-const settingsRef = ref<BiliUiSettings>(structuredClone(DEFAULT_SETTINGS));
+const settingsRef = ref<BiliUiSettings>(mergeSettings(DEFAULT_SETTINGS));
 const localWallpaperRef = ref<string>('');
 const initializedRef = ref(false);
 
@@ -29,7 +29,7 @@ async function loadInitialState(): Promise<void> {
         ? result[WALLPAPER_DATA_STORAGE_KEY]
         : '';
   } catch {
-    settingsRef.value = structuredClone(DEFAULT_SETTINGS);
+    settingsRef.value = mergeSettings(DEFAULT_SETTINGS);
   } finally {
     initializedRef.value = true;
   }
@@ -51,8 +51,12 @@ async function loadInitialState(): Promise<void> {
   }
 }
 
+function clonePlainSettings(source: BiliUiSettings): BiliUiSettings {
+  return mergeSettings(toRaw(source));
+}
+
 export async function saveSettings(next: BiliUiSettings): Promise<void> {
-  const sanitized = mergeSettings(next);
+  const sanitized = mergeSettings(toRaw(next));
   settingsRef.value = sanitized;
   await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: sanitized });
 }
@@ -60,9 +64,9 @@ export async function saveSettings(next: BiliUiSettings): Promise<void> {
 export async function updateSettings(
   mutator: (draft: BiliUiSettings) => void,
 ): Promise<BiliUiSettings> {
-  const draft = structuredClone(settingsRef.value);
+  const draft = clonePlainSettings(settingsRef.value);
   mutator(draft);
-  const sanitized = mergeSettings(draft);
+  const sanitized = mergeSettings(toRaw(draft));
   settingsRef.value = sanitized;
   await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: sanitized });
   return sanitized;

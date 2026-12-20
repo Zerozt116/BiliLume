@@ -27,6 +27,7 @@ export default defineContentScript({
       name: 'bili-glass-shell',
       position: 'overlay',
       zIndex: 2147483000,
+      isolateEvents: true,
       onMount(container, shadow) {
         const tokenStyle = document.createElement('style');
         tokenStyle.id = 'bui-shadow-tokens';

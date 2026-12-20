@@ -21,6 +21,7 @@ export default defineContentScript({
       position: 'inline',
       anchor: 'body',
       append: 'first',
+      isolateEvents: true,
       onMount(container, shadow) {
         const tokenStyle = document.createElement('style');
         tokenStyle.id = 'bui-home-shadow-tokens';
