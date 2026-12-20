@@ -5,7 +5,137 @@ const SPACE_TAG_ATTRS = [
   'data-bui-space-hero',
   'data-bui-space-navbar',
   'data-bui-space-grid',
+  'data-bui-space-btn',
 ] as const;
+
+const SECONDARY_BTN_LABEL_RE =
+  /^(视角|访客视角|视角切换|换肤|个性装扮|装扮|空间设置|发消息|已关注|互相关注|特别关注|更多)$/;
+const PRIMARY_BTN_LABEL_RE = /^(\+?\s*关注|充电|为TA充电)$/;
+
+function isUnsafeButtonContainer(el: HTMLElement, root: HTMLElement): boolean {
+  if (el === root || el.id === 'app' || el.tagName === 'BODY' || el.tagName === 'HTML') return true;
+  if (
+    el.dataset.buiSpaceHero === 'true' ||
+    el.dataset.buiSpaceNavbar === 'true' ||
+    el.dataset.buiSpaceBanner === 'true'
+  ) {
+    return true;
+  }
+  if (el.querySelector('.bili-avatar, .h-avatar, .nav-bar, #navigator, .space-main')) return true;
+  return false;
+}
+
+function unwrapSingleVisualButton(el: HTMLElement): HTMLElement {
+  let target = el;
+  for (let depth = 0; depth < 2; depth++) {
+    if (
+      target.tagName !== 'BUTTON' &&
+      target.tagName !== 'A' &&
+      target.children.length === 1 &&
+      target.firstElementChild instanceof HTMLElement
+    ) {
+      const child = target.firstElementChild;
+      if (child.tagName === 'SVG' || child.tagName === 'svg' || child.tagName === 'SPAN' || child.tagName === 'I') {
+        break;
+      }
+      target = child;
+    } else {
+      break;
+    }
+  }
+  return target;
+}
+
+function tagSpaceHeaderButtons(root: HTMLElement, hero: HTMLElement | null): void {
+  const headerScopes = new Set<HTMLElement>();
+  if (hero) headerScopes.add(hero);
+  if (
+    hero?.parentElement &&
+    hero.parentElement !== root &&
+    !hero.parentElement.querySelector('.space-main, .bili-video-card')
+  ) {
+    headerScopes.add(hero.parentElement);
+  }
+  root
+    .querySelectorAll<HTMLElement>('[data-bui-space-banner="true"], [class*="header"], .h')
+    .forEach((el) => {
+      if (!el.querySelector('.space-main, .bili-video-card')) {
+        headerScopes.add(el);
+      }
+    });
+
+  // 1. Label-based tagging (catches 视角 / 换肤 / 发消息 / 已关注 regardless of hashed classes)
+  for (const scope of headerScopes) {
+    const nodes = scope.querySelectorAll<HTMLElement>('button, a, div, span');
+    for (const node of nodes) {
+      if (isUnsafeButtonContainer(node, root)) continue;
+      // Start from leaf-level controls/labels so outer toolbars like "视角换肤" are never tagged
+      if (node.querySelector('button, a, div')) continue;
+      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length > 10) continue;
+      if (!SECONDARY_BTN_LABEL_RE.test(text)) continue;
+
+      let pill = node;
+      while (
+        pill.parentElement &&
+        !isUnsafeButtonContainer(pill.parentElement, root) &&
+        (pill.parentElement.textContent ?? '').replace(/\s+/g, ' ').trim() === text
+      ) {
+        pill = pill.parentElement;
+      }
+      if (!pill.closest('[data-bui-space-btn]')) {
+        pill.dataset.buiSpaceBtn = 'secondary';
+      }
+    }
+  }
+
+  // 2. Action-row sibling tagging (catches icon-only "..." 更多 button right after 发消息)
+  const anchorSeeds = new Set<HTMLElement>();
+  for (const scope of headerScopes) {
+    scope
+      .querySelectorAll<HTMLElement>(
+        'a[href*="message.bilibili.com"], [data-bui-space-btn="secondary"], .upinfo-btn-panel, .h-action',
+      )
+      .forEach((el) => anchorSeeds.add(el));
+  }
+
+  for (const seed of anchorSeeds) {
+    let row: HTMLElement | null =
+      seed.classList.contains('upinfo-btn-panel') || seed.classList.contains('h-action')
+        ? seed
+        : seed.parentElement;
+
+    if (row && row.children.length === 1 && row.parentElement) {
+      row = row.parentElement;
+    }
+    if (!row || isUnsafeButtonContainer(row, root)) continue;
+    if (row.children.length < 2 || row.children.length > 6) continue;
+
+    // Only treat as UP action row if it contains follow/message/more controls
+    const rowText = (row.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!/(关注|发消息|充电|视角|换肤)/.test(rowText)) continue;
+
+    for (const rawChild of Array.from(row.children)) {
+      if (!(rawChild instanceof HTMLElement)) continue;
+      if (isUnsafeButtonContainer(rawChild, root)) continue;
+      const btn = unwrapSingleVisualButton(rawChild);
+      if (btn.closest('[data-bui-space-btn]') && !btn.dataset.buiSpaceBtn) continue;
+
+      const btnText = (btn.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const cls = btn.className || '';
+      const isPrimary =
+        (PRIMARY_BTN_LABEL_RE.test(btnText) ||
+          /h-follow|vui_button--primary|vui_button--pink|vui_button--blue/.test(String(cls))) &&
+        !/(已关注|互相关注|特别关注)/.test(btnText);
+
+      if (isPrimary) {
+        btn.dataset.buiSpaceBtn = 'primary';
+      } else if (btnText.length <= 10 || btn.querySelector('svg, i')) {
+        btn.dataset.buiSpaceBtn = 'secondary';
+      }
+    }
+  }
+}
 
 export function extractBvidFromUrl(href: string): string | null {
   if (!href) return null;
@@ -51,6 +181,9 @@ export function tagSpaceDomStructure(doc: Document): void {
   if (hero && hero.dataset.buiSpaceHero !== 'true') {
     hero.dataset.buiSpaceHero = 'true';
   }
+
+  // 2b. Tag header utility & UP action buttons (视角 / 换肤 / 发消息 / 更多 ...)
+  tagSpaceHeaderButtons(root, hero);
 
   // 3. Space Navigation & Stats Bar (new .nav-bar / .vui_tabs / legacy #navigator)
   const navbar =
@@ -140,7 +273,7 @@ ${S} [data-bui-space-banner="true"] {
   height: auto !important;
   min-height: 0 !important;
   max-height: 112px !important;
-  overflow: hidden !important;
+  overflow: visible !important;
   border-radius: 18px !important;
   background-image: none !important;
   background: transparent !important;
@@ -228,7 +361,8 @@ ${S} [data-bui-space-hero="true"] input:focus {
   border-radius: 8px !important;
 }
 
-/* High-contrast secondary / ghost action buttons ("发消息", "已关注", more-menu) */
+/* High-contrast secondary / ghost action buttons ("视角", "换肤", "发消息", "已关注", "更多 ...") */
+${S} [data-bui-space-btn="secondary"],
 ${S} a[href*="message.bilibili.com"],
 ${S} .h-message,
 ${S} .h-unfollow,
@@ -237,16 +371,22 @@ ${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui
 ${S} [data-bui-space-hero="true"] [class*="message-btn"],
 ${S} [data-bui-space-hero="true"] [class*="msg-btn"],
 ${S} [data-bui-space-hero="true"] [class*="followed"],
+${S} [data-bui-space-hero="true"] [class*="more-btn"],
+${S} [data-bui-space-hero="true"] [class*="more_btn"],
 ${S} [data-bui-space-hero="true"] button:not([class*="primary"]):not([class*="pink"]):not([class*="blue"]):not([class*="charge"]):not([class*="follow"]),
 ${S} [class*="upinfo"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) {
   background: var(--bui-btn-secondary-bg) !important;
+  background-color: var(--bui-btn-secondary-bg) !important;
+  background-image: none !important;
   border: 1px solid var(--bui-btn-secondary-border) !important;
   color: var(--bui-text-1) !important;
   -webkit-text-fill-color: var(--bui-text-1) !important;
   text-shadow: none !important;
+  opacity: 1 !important;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
+${S} [data-bui-space-btn="secondary"] *,
 ${S} a[href*="message.bilibili.com"] *,
 ${S} .h-message *,
 ${S} .h-unfollow *,
@@ -256,8 +396,31 @@ ${S} [data-bui-space-hero="true"] [class*="msg-btn"] *,
 ${S} [data-bui-space-hero="true"] [class*="followed"] * {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
+  text-shadow: none !important;
 }
 
+/* Override hardcoded white SVG fills/strokes inside 视角 / 换肤 / 发消息 / 更多(...) buttons */
+${S} [data-bui-space-btn="secondary"] svg,
+${S} a[href*="message.bilibili.com"] svg,
+${S} [data-bui-space-hero="true"] [class*="more"] svg {
+  color: currentColor !important;
+  opacity: 1 !important;
+}
+
+${S} [data-bui-space-btn="secondary"] svg [fill]:not([fill="none"]),
+${S} [data-bui-space-btn="secondary"] svg path:not([fill="none"]):not([stroke]),
+${S} [data-bui-space-btn="secondary"] svg circle:not([fill="none"]):not([stroke]),
+${S} a[href*="message.bilibili.com"] svg [fill]:not([fill="none"]),
+${S} [data-bui-space-hero="true"] [class*="more"] svg [fill]:not([fill="none"]) {
+  fill: currentColor !important;
+}
+
+${S} [data-bui-space-btn="secondary"] svg [stroke]:not([stroke="none"]),
+${S} a[href*="message.bilibili.com"] svg [stroke]:not([stroke="none"]) {
+  stroke: currentColor !important;
+}
+
+${S} [data-bui-space-btn="secondary"]:hover,
 ${S} a[href*="message.bilibili.com"]:hover,
 ${S} .h-message:hover,
 ${S} .h-unfollow:hover,
@@ -273,6 +436,7 @@ ${S} [data-bui-space-hero="true"] [class*="followed"]:hover {
 }
 
 /* Primary follow button synced with user's custom theme color */
+${S} [data-bui-space-btn="primary"],
 ${S} .h-follow,
 ${S} [data-bui-space-hero="true"] .vui_button--primary,
 ${S} [data-bui-space-hero="true"] .vui_button--pink,

@@ -103,6 +103,72 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('a[href*="message.bilibili.com"]');
     expect(css).toContain('var(--bui-btn-secondary-bg)');
     expect(css).toContain('var(--bui-btn-secondary-border)');
+    expect(css).toContain('[data-bui-space-btn="secondary"]');
+    expect(css).toContain('fill: currentColor !important');
+    expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
+  });
+
+  it('tags own-space 视角 / 换肤 banner pills and UP-space 发消息 + icon-only 更多(...) button', () => {
+    // 1. Own space: 视角 & 换肤 pills inside top banner
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="header-v3">
+          <div class="top-img">
+            <div class="banner-tools">
+              <div class="tool-pill"><svg><path fill="#fff"/></svg><span>视角</span></div>
+              <div class="tool-pill"><svg><path fill="#fff"/></svg><span>换肤</span></div>
+            </div>
+          </div>
+          <div class="upinfo">
+            <div class="bili-avatar"></div>
+            <div class="upinfo-detail">Me</div>
+          </div>
+        </div>
+        <div class="nav-bar"><div class="vui_tabs"></div></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    const pills = document.querySelectorAll('.tool-pill');
+    expect(pills[0]?.getAttribute('data-bui-space-btn')).toBe('secondary');
+    expect(pills[1]?.getAttribute('data-bui-space-btn')).toBe('secondary');
+    expect(document.querySelector('.banner-tools')?.getAttribute('data-bui-space-btn')).toBeNull();
+
+    // 2. UP space: + 关注 (primary), 发消息 (secondary), icon-only 更多(...) (secondary)
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="upinfo-btn-panel">
+            <div class="follow-btn">+ 关注</div>
+            <a class="msg-link" href="//message.bilibili.com/#/whisper/mid123">发消息</a>
+            <div class="vui_popover-wrap">
+              <div class="more-icon-trigger"><svg><circle cx="5" cy="12" r="2" fill="#FFFFFF"/></svg></div>
+            </div>
+          </div>
+        </div>
+        <div class="nav-bar"></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.querySelector('.follow-btn')?.getAttribute('data-bui-space-btn')).toBe(
+      'primary',
+    );
+    expect(document.querySelector('.msg-link')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
+    const moreTagged =
+      document.querySelector('.more-icon-trigger')?.getAttribute('data-bui-space-btn') ===
+        'secondary' ||
+      document.querySelector('.vui_popover-wrap')?.getAttribute('data-bui-space-btn') ===
+        'secondary';
+    expect(moreTagged).toBe(true);
+
+    untagSpaceDomStructure(document);
+    expect(document.querySelector('[data-bui-space-btn]')).toBeNull();
   });
 
   it('walks up past .bili-avatar to tag full hashed-class profile header container, never .bili-avatar itself', () => {
