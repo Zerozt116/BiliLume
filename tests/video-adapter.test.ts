@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildVideoStyleCss,
+  COMMENTS_SHADOW_STYLE_ATTR,
+  extractVideoIdentityKey,
+  tagVideoDomStructure,
+  tryTriggerAutoWidescreen,
+  untagVideoDomStructure,
+  VIDEO_STYLE_ELEMENT_ID,
+} from '../src/adapters/video/video-adapter';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  document.head.innerHTML = '';
+  document.documentElement.removeAttribute('data-bui-video-native');
+  document.body.className = '';
+});
+
+describe('extractVideoIdentityKey', () => {
+  it('extracts stable per-video/episode key and ignores tracking query params', () => {
+    expect(
+      extractVideoIdentityKey('https://www.bilibili.com/video/BV1xx411c7mD/?p=2&spm_id_from=333.1007'),
+    ).toBe('BV1xx411c7mD:p=2');
+
+    expect(
+      extractVideoIdentityKey('https://www.bilibili.com/video/BV1xx411c7mD?vd_source=abc123'),
+    ).toBe('BV1xx411c7mD:p=1');
+
+    expect(
+      extractVideoIdentityKey('https://www.bilibili.com/video/av170001/?p=3&from_source=webtop'),
+    ).toBe('av170001:p=3');
+  });
+
+  it('extracts stable key for /list/* playlist routes including /list/watchlater', () => {
+    const key1 = extractVideoIdentityKey(
+      'https://www.bilibili.com/list/watchlater?bvid=BV1ab411c7mD&oid=123&spm_id_from=333',
+    );
+    const key2 = extractVideoIdentityKey(
+      'https://www.bilibili.com/list/watchlater?bvid=BV1ab411c7mD&oid=123&vd_source=xyz',
+    );
+    expect(key1).toBe('/list/watchlater:bvid=BV1ab411c7mD:oid=123:p=1');
+    expect(key1).toBe(key2);
+  });
+
+  it('returns empty string for non-video URLs', () => {
+    expect(extractVideoIdentityKey('https://www.bilibili.com/')).toBe('');
+    expect(extractVideoIdentityKey('https://space.bilibili.com/12345')).toBe('');
+    expect(extractVideoIdentityKey('not-a-url')).toBe('');
+  });
+});
+
+describe('tagVideoDomStructure & untagVideoDomStructure', () => {
+  it('tags live/game/commercial clutter cards in right sidebar while preserving real video cards', () => {
+    document.body.innerHTML = `
+      <div class="recommend-list-v1">
+        <div class="rec-list">
+          <div class="video-page-card-small" id="real-video">
+            <a href="https://www.bilibili.com/video/BV1xx411c7mD">Real Video</a>
+          </div>
+          <div class="video-page-card-small" id="live-clutter">
+            <a href="https://live.bilibili.com/12345">Live Room</a>
+          </div>
+          <div class="video-page-card-small" id="game-clutter">
+            <a href="https://game.bilibili.com/promo">Game Promo</a>
+          </div>
+          <div class="video-page-card-small" id="cm-clutter">
+            <a href="https://cm.bilibili.com/ad/999">Ad</a>
+          </div>
+          <div class="video-page-card-small" id="list-video">
+            <a href="https://www.bilibili.com/list/ml123?bvid=BV1xx411c7mD">Playlist Video</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagVideoDomStructure(document);
+
+    expect(document.getElementById('real-video')?.getAttribute('data-bui-video-clutter')).toBeNull();
+    expect(document.getElementById('list-video')?.getAttribute('data-bui-video-clutter')).toBeNull();
+    expect(document.getElementById('live-clutter')?.getAttribute('data-bui-video-clutter')).toBe('true');
+    expect(document.getElementById('game-clutter')?.getAttribute('data-bui-video-clutter')).toBe('true');
+    expect(document.getElementById('cm-clutter')?.getAttribute('data-bui-video-clutter')).toBe('true');
+
+    untagVideoDomStructure(document);
+    expect(document.getElementById('live-clutter')?.getAttribute('data-bui-video-clutter')).toBeNull();
+  });
+
+  it('injects idempotent transparent + notice-hiding style into open <bili-comments> ShadowRoot and cleans up on untag', () => {
+    const commentsEl = document.createElement('bili-comments');
+    const shadow = commentsEl.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<div id="notice">Activity</div><div id="contents">Comments</div>';
+    document.body.appendChild(commentsEl);
+
+    const styleEl = document.createElement('style');
+    styleEl.id = VIDEO_STYLE_ELEMENT_ID;
+    document.head.appendChild(styleEl);
+    document.documentElement.dataset.buiVideoNative = 'true';
+
+    tagVideoDomStructure(document);
+    tagVideoDomStructure(document);
+
+    const injectedStyles = shadow.querySelectorAll(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`);
+    expect(injectedStyles.length).toBe(1);
+    expect(injectedStyles[0]?.textContent).toContain('bili-comments-notice');
+    expect(injectedStyles[0]?.textContent).toContain('background: transparent !important');
+
+    untagVideoDomStructure(document);
+    expect(shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.documentElement.hasAttribute('data-bui-video-native')).toBe(false);
+  });
+});
+
+describe('tryTriggerAutoWidescreen', () => {
+  it('returns pending when widescreen button is not yet mounted', () => {
+    document.body.innerHTML = '<div id="bilibili-player"></div>';
+    expect(tryTriggerAutoWidescreen(document)).toBe('pending');
+  });
+
+  it('clicks .bpx-player-ctrl-wide once in normal mode and returns triggered', () => {
+    document.body.innerHTML = `
+      <div id="bilibili-player">
+        <div class="bpx-player-container" data-screen="normal">
+          <button class="bpx-player-ctrl-wide" type="button">Wide</button>
+        </div>
+      </div>
+    `;
+    const btn = document.querySelector('.bpx-player-ctrl-wide') as HTMLButtonElement;
+    const onClick = vi.fn();
+    btn.addEventListener('click', onClick);
+
+    expect(tryTriggerAutoWidescreen(document)).toBe('triggered');
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns already-wide without clicking when player is already widescreen or fullscreen', () => {
+    document.body.innerHTML = `
+      <div id="bilibili-player">
+        <div class="bpx-player-container" data-screen="wide">
+          <button class="bpx-player-ctrl-wide" type="button">Wide</button>
+        </div>
+      </div>
+    `;
+    const btn = document.querySelector('.bpx-player-ctrl-wide') as HTMLButtonElement;
+    const onClick = vi.fn();
+    btn.addEventListener('click', onClick);
+
+    expect(tryTriggerAutoWidescreen(document)).toBe('already-wide');
+    expect(onClick).not.toHaveBeenCalled();
+
+    const container = document.querySelector('.bpx-player-container') as HTMLElement;
+    container.setAttribute('data-screen', 'web');
+    expect(tryTriggerAutoWidescreen(document)).toBe('already-wide');
+    expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('buildVideoStyleCss', () => {
+  it('emits scoped cinema rounded frame, accent sync, frosted cards, clutter hiding, and dark-mode modal styles', () => {
+    const css = buildVideoStyleCss();
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])',
+    );
+    expect(css).toContain('border-radius: 16px !important');
+    expect(css).toContain('border-radius: 0 !important');
+    expect(css).toContain('--bpx-primary-color: var(--bui-accent) !important');
+    expect(css).toContain('.bpx-player-progress-schedule-current');
+    expect(css).toContain('.video-like.on');
+    expect(css).toContain('--bg1: transparent');
+    expect(css).toContain('.video-pod');
+    expect(css).toContain('.recommend-list-v1');
+    expect(css).toContain('[data-bui-video-clutter="true"]');
+    expect(css).toContain('.collection-m-exp');
+    expect(css).toContain('.coin-operated-m-exp');
+  });
+});

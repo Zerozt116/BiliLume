@@ -76,7 +76,7 @@ export default defineContentScript({
     if (document.body) {
       fsObserver.observe(document.body, {
         attributes: true,
-        attributeFilter: ['class'],
+        attributeFilter: ['class', 'data-screen'],
         subtree: true,
       });
     }

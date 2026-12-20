@@ -124,8 +124,13 @@ describe('resolveSeedHex & buildHostThemeCss', () => {
     expect(css).toContain('--vui_bg1: var(--bui-glass-bg-elevated)');
     expect(css).toContain('--bg1_float: var(--bui-glass-bg-elevated)');
     expect(css).toContain('--graph_bg_regular: var(--bui-glass-bg)');
+    expect(css).toContain('--text4: var(--bui-text-3)');
+    expect(css).toContain('--brand_pink_thin: var(--bui-accent-soft)');
     expect(css).toContain(
       'html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"])',
+    );
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])',
     );
   });
 });

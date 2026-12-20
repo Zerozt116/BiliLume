@@ -202,6 +202,12 @@ function toggleHomeHoverPreview() {
     d.features.homeHoverPreview = !d.features.homeHoverPreview;
   });
 }
+
+function toggleVideoAutoWidescreen() {
+  void updateSettings((d) => {
+    d.features.videoAutoWidescreen = !d.features.videoAutoWidescreen;
+  });
+}
 </script>
 
 <template>
@@ -444,6 +450,15 @@ function toggleHomeHoverPreview() {
             class="bui-toggle"
             :class="{ 'is-on': settings.features.homeHoverPreview }"
             @click="toggleHomeHoverPreview"
+          />
+        </div>
+        <div class="bui-row-switch">
+          <span>播放页默认自动宽屏</span>
+          <button
+            type="button"
+            class="bui-toggle"
+            :class="{ 'is-on': settings.features.videoAutoWidescreen }"
+            @click="toggleVideoAutoWidescreen"
           />
         </div>
 

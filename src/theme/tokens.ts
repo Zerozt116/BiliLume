@@ -209,8 +209,13 @@ export function buildHostThemeCss(
   --text1: var(--bui-text-1);
   --text2: var(--bui-text-2);
   --text3: var(--bui-text-3);
+  --text4: var(--bui-text-3);
+  --graph_weak: var(--bui-text-3);
+  --graph_icon: var(--bui-text-2);
   --line_regular: var(--bui-divider);
-  --line_light: var(--bui-divider);`;
+  --line_light: var(--bui-divider);
+  --line_bold: var(--bui-divider);
+  --brand_pink_thin: var(--bui-accent-soft);`;
 
   return `
 html[data-bui-active="true"] {
@@ -258,6 +263,17 @@ html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="tr
 
 /* Zero-FOUC compact space banner clamp at document_start */
 html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"]) #navigator-fixed {
+  display: none !important;
+}
+
+/* Zero-FOUC video page ad & floating clutter suppression at document_start */
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) #slide_ad,
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .slide-ad-exp,
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .ad-report,
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .ad-floor-exp,
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .pop-live-small-mode,
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .fixed-sidenav-storage,
+html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .palette-button-wrap {
   display: none !important;
 }
 `.trim();

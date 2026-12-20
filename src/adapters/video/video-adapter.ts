@@ -1,0 +1,540 @@
+import { isPlayerFullscreen, isPlayerWidescreen } from '../../utils/dom';
+import { resolveBiliPage } from '../registry';
+
+export const VIDEO_STYLE_ELEMENT_ID = 'bui-video-styles';
+export const COMMENTS_SHADOW_STYLE_ATTR = 'data-bui-comments-shadow';
+
+const CLUTTER_LINK_SELECTOR =
+  'a[href*="live.bilibili.com"], a[href*="game.bilibili.com"], a[href*="cm.bilibili.com"]';
+const REAL_VIDEO_LINK_SELECTOR = 'a[href*="/video/"], a[href*="/list/"], a[href*="/bangumi/"]';
+
+const COMMENTS_SHADOW_CSS = `
+:host {
+  background: transparent !important;
+}
+bili-comments-notice,
+#notice,
+.activity-notice,
+[class*="activity-notice"] {
+  display: none !important;
+}
+`.trim();
+
+/**
+ * Extracts a stable per-video/episode key ignoring tracking query params (spm_id_from, vd_source, etc.).
+ */
+export function extractVideoIdentityKey(urlStr: string): string {
+  if (resolveBiliPage(urlStr) !== 'video') return '';
+  let url: URL;
+  try {
+    url = new URL(urlStr);
+  } catch {
+    return '';
+  }
+
+  const p = url.searchParams.get('p') || '1';
+  const videoMatch = url.pathname.match(/^\/video\/(BV[0-9A-Za-z]+|av\d+)/i);
+  if (videoMatch?.[1]) {
+    return `${videoMatch[1]}:p=${p}`;
+  }
+
+  if (url.pathname.startsWith('/list/')) {
+    const cleanPath = url.pathname.replace(/\/+$/, '');
+    const bvid = url.searchParams.get('bvid') || '';
+    const oid = url.searchParams.get('oid') || '';
+    return `${cleanPath}:bvid=${bvid}:oid=${oid}:p=${p}`;
+  }
+
+  return `${url.pathname}:p=${p}`;
+}
+
+export type AutoWidescreenResult = 'triggered' | 'already-wide' | 'pending';
+
+/**
+ * Attempts to click Bilibili's native widescreen toggle once when in normal screen mode.
+ */
+export function tryTriggerAutoWidescreen(doc: Document = document): AutoWidescreenResult {
+  if (isPlayerFullscreen(doc) || isPlayerWidescreen(doc)) {
+    return 'already-wide';
+  }
+
+  const wideBtn = doc.querySelector<HTMLElement>(
+    '.bpx-player-ctrl-wide, .squirtle-video-widescreen',
+  );
+  if (!wideBtn) {
+    return 'pending';
+  }
+
+  wideBtn.click();
+  return 'triggered';
+}
+
+/**
+ * Non-invasively tags right-sidebar non-video clutter cards (live/game/commercial links)
+ * and injects transparent + notice-hiding CSS into open <bili-comments> ShadowRoots.
+ */
+export function tagVideoDomStructure(doc: Document = document): void {
+  const sidebarItems = doc.querySelectorAll<HTMLElement>(
+    '.recommend-list-v1 > *, .rec-list > *, .recommend-list-container > *',
+  );
+  for (const item of Array.from(sidebarItems)) {
+    if (item.dataset.buiVideoClutter === 'true') continue;
+    const hasClutterLink = Boolean(item.querySelector(CLUTTER_LINK_SELECTOR));
+    if (!hasClutterLink) continue;
+    const hasRealVideoLink = Boolean(item.querySelector(REAL_VIDEO_LINK_SELECTOR));
+    if (!hasRealVideoLink) {
+      item.dataset.buiVideoClutter = 'true';
+    }
+  }
+
+  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
+  for (const host of Array.from(commentHosts)) {
+    const shadow = host.shadowRoot;
+    if (!shadow) continue;
+    if (!shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)) {
+      const style = doc.createElement('style');
+      style.setAttribute(COMMENTS_SHADOW_STYLE_ATTR, 'true');
+      style.textContent = COMMENTS_SHADOW_CSS;
+      shadow.appendChild(style);
+    }
+  }
+}
+
+/**
+ * Removes all injected video styles, clutter tags, and <bili-comments> ShadowRoot styles.
+ */
+export function untagVideoDomStructure(doc: Document = document): void {
+  doc.documentElement.removeAttribute('data-bui-video-native');
+  doc.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
+
+  const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-video-clutter]');
+  for (const el of Array.from(tagged)) {
+    el.removeAttribute('data-bui-video-clutter');
+  }
+
+  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
+  for (const host of Array.from(commentHosts)) {
+    host.shadowRoot?.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)?.remove();
+  }
+}
+
+/**
+ * Generates the scoped CSS for Phase 3 Video Playback Page (/video/* and /list/*).
+ * Preserves 100% of native bpx-player geometry, resize math, and event handlers.
+ */
+export function buildVideoStyleCss(): string {
+  const S = 'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])';
+
+  return `
+/* ===== GLOBAL VIDEO CANVAS TRANSPARENCY ===== */
+${S} #app,
+${S} #i_cecream,
+${S} .bili-Layout,
+${S} #mirror-vdcon,
+${S} .video-container-v1,
+${S} .playlist-container {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bui-text-1);
+}
+
+/* ===== 1. CINEMA ROUNDED PLAYER FRAME (ZERO GEOMETRY OVERRIDE) ===== */
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) {
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  box-shadow: var(--bui-glass-shadow), 0 14px 36px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* Reset frame in web-fullscreen, fullscreen, and mini-player */
+html[data-bui-active="true"][data-bui-page="video"] .bpx-player-container[data-screen="web"],
+html[data-bui-active="true"][data-bui-page="video"] .bpx-player-container[data-screen="full"],
+html[data-bui-active="true"][data-bui-page="video"] .bpx-player-container[data-screen="mini"],
+html[data-bui-active="true"][data-bui-page="video"][data-bui-fullscreen="true"] .bpx-player-container {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Danmaku sending bar in normal / widescreen mode (no backdrop-filter inside player) */
+${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-sending-bar,
+${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-sending-area {
+  background: var(--bui-glass-bg-elevated) !important;
+  color: var(--bui-text-1) !important;
+  border-top: 1px solid var(--bui-divider) !important;
+}
+
+${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-video-inputbar {
+  background: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  color: var(--bui-text-1) !important;
+}
+
+/* Player custom OKLCH theme color sync */
+${S} #bilibili-player,
+${S} .bpx-player-container {
+  --bpx-primary-color: var(--bui-accent) !important;
+  --bpx-fn-hover-color: var(--bui-accent) !important;
+}
+
+${S} .bpx-player-progress-schedule-current,
+${S} .bpx-player-volumebar-current,
+${S} .bpx-player-shadow-progress-schedule-current {
+  background-color: var(--bui-accent) !important;
+}
+
+${S} .bpx-player-dm-switch input:checked + label .bui-switch-body,
+${S} .bpx-player-ctrl-setting-checkbox input:checked + label .bui-switch-body {
+  background-color: var(--bui-accent) !important;
+  border-color: var(--bui-accent) !important;
+}
+
+${S} .bpx-player-ctrl-quality-menu-item.bpx-state-active,
+${S} .bpx-player-ctrl-playbackrate-menu-item.bpx-state-active,
+${S} .bpx-player-sending-bar .bpx-player-video-btn-dm:hover {
+  color: var(--bui-accent) !important;
+}
+
+/* ===== 2. LEFT COLUMN FROSTED SURFACES (SINGLE-LAYER BLUR) ===== */
+${S} #viewbox_report,
+${S} .video-info-container {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 14px 18px !important;
+  margin-bottom: 14px !important;
+  height: auto !important;
+}
+
+${S} #viewbox_report h1.video-title,
+${S} .video-info-container .video-title {
+  color: var(--bui-text-1) !important;
+}
+
+${S} #viewbox_report .video-info-detail,
+${S} #viewbox_report .video-info-detail-list,
+${S} #viewbox_report .view-text,
+${S} #viewbox_report .dm-text,
+${S} #viewbox_report .pubdate-ip-text,
+${S} .video-info-container .video-info-detail {
+  color: var(--bui-text-2) !important;
+}
+
+/* Triple-Action Toolbar */
+${S} #arc_toolbar_report,
+${S} .video-toolbar-container,
+${S} .video-toolbar-v1 {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 12px 18px !important;
+  margin-top: 14px !important;
+  border-bottom: 1px solid var(--bui-glass-border) !important;
+}
+
+${S} .video-toolbar-left-item,
+${S} .video-toolbar-right-item,
+${S} .toolbar-left-item-wrap {
+  color: var(--bui-text-1) !important;
+  background: transparent !important;
+}
+
+${S} .video-toolbar-left-item:hover,
+${S} .video-toolbar-right-item:hover,
+${S} .video-toolbar-left-item.on,
+${S} .video-like.on,
+${S} .video-coin.on,
+${S} .video-fav.on,
+${S} .toolbar-left-item-wrap .on {
+  color: var(--bui-accent) !important;
+}
+
+${S} .video-toolbar-left-item.on svg,
+${S} .video-like.on svg,
+${S} .video-coin.on svg,
+${S} .video-fav.on svg,
+${S} .toolbar-left-item-wrap .on svg {
+  color: var(--bui-accent) !important;
+  fill: currentColor !important;
+}
+
+/* Description & Tags */
+${S} #v_desc,
+${S} .video-desc-container,
+${S} #v_tag,
+${S} .video-tag-container {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 14px 18px !important;
+  margin-top: 12px !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} .desc-info-text {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .tag-panel .tag-link,
+${S} .video-tag-container .tag-link,
+${S} .bgm-tag,
+${S} .channel-link {
+  background: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 999px !important;
+  color: var(--bui-text-2) !important;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+}
+
+${S} .tag-panel .tag-link:hover,
+${S} .video-tag-container .tag-link:hover,
+${S} .bgm-tag:hover,
+${S} .channel-link:hover {
+  background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
+  color: var(--bui-accent) !important;
+}
+
+/* Comments Container & <bili-comments> Shadow DOM Variable Bridge */
+${S} #commentapp,
+${S} #comment,
+${S} .comment-m-v1 {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 18px 22px !important;
+  margin-top: 14px !important;
+  --bg1: transparent;
+  --bg2: var(--bui-btn-secondary-bg);
+  --bg3: var(--bui-glass-bg-elevated);
+}
+
+${S} bili-comments {
+  --bg1: transparent;
+  --bg2: var(--bui-btn-secondary-bg);
+  --bg3: var(--bui-glass-bg-elevated);
+  display: block;
+}
+
+${S} .bb-comment,
+${S} .comment-container {
+  background: transparent !important;
+}
+
+/* ===== 3. RIGHT COLUMN FROSTED CARDS ===== */
+${S} #v_upinfo,
+${S} .up-panel-container,
+${S} .membersinfo-upcard-wrap {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 14px 16px !important;
+  margin-bottom: 12px !important;
+}
+
+${S} .up-info-container .up-name:not(.is-vip),
+${S} .up-panel-container .up-name:not(.is-vip) {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .up-info-container .up-description,
+${S} .up-panel-container .up-description {
+  color: var(--bui-text-2) !important;
+}
+
+${S} .up-info__btn-panel .follow-btn.not-follow,
+${S} .up-panel-container .b-gz.not-follow {
+  background: var(--bui-accent) !important;
+  border-color: var(--bui-accent) !important;
+  color: var(--bui-accent-fg) !important;
+  -webkit-text-fill-color: var(--bui-accent-fg) !important;
+}
+
+${S} .up-info__btn-panel .follow-btn.following,
+${S} .up-info__btn-panel .charge-btn,
+${S} .up-info__btn-panel .default-btn.new-charge-btn,
+${S} .up-detail-top .send-msg {
+  background: var(--bui-glass-bg-elevated) !important;
+  border: 1px solid var(--bui-btn-secondary-border) !important;
+  color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
+}
+
+${S} .up-info__btn-panel .follow-btn.following:hover,
+${S} .up-info__btn-panel .charge-btn:hover,
+${S} .up-info__btn-panel .default-btn.new-charge-btn:hover,
+${S} .up-detail-top .send-msg:hover {
+  background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
+  color: var(--bui-accent) !important;
+  -webkit-text-fill-color: var(--bui-accent) !important;
+}
+
+/* Danmaku List Collapse Box */
+${S} #danmukuBox,
+${S} .danmaku-box,
+${S} .bpx-player-auxiliary {
+  background: var(--bui-glass-bg) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  margin-bottom: 12px !important;
+}
+
+${S} #danmukuBox .bui-collapse-header,
+${S} .danmaku-box .bui-collapse-header,
+${S} #danmukuBox .danmaku-wrap {
+  background: transparent !important;
+  color: var(--bui-text-1) !important;
+}
+
+/* Episode / Collection / Playlist Pod */
+${S} .video-pod,
+${S} #multi_page,
+${S} .multi-page-v1,
+${S} .base-video-sections-v1,
+${S} .action-list-container,
+${S} .playlist-video-action-list-container {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 12px !important;
+  margin-bottom: 12px !important;
+}
+
+${S} .video-pod .video-pod__body,
+${S} .base-video-sections-v1 .video-sections-content-list,
+${S} .multi-page-v1 .cur-list {
+  background: transparent !important;
+}
+
+${S} .video-pod__item.active,
+${S} .video-pod .active,
+${S} .cur-list li.on,
+${S} .video-episode-card__info-title-active,
+${S} .action-list-item.on,
+${S} .action-list-item-wrap.on {
+  background: var(--bui-accent-soft) !important;
+  color: var(--bui-accent) !important;
+  border-radius: 10px !important;
+}
+
+/* Related Recommendations Single-Column Frosted Card */
+${S} .recommend-list-v1,
+${S} .recommend-list-container {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 12px !important;
+}
+
+${S} .video-page-card-small {
+  border-radius: 12px !important;
+  padding: 6px !important;
+  background: transparent !important;
+  transition: background 0.16s ease !important;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+${S} .video-page-card-small:hover {
+  background: var(--bui-glass-bg-elevated) !important;
+}
+
+${S} .video-page-card-small .pic-box,
+${S} .video-page-card-small .pic {
+  border-radius: 10px !important;
+  overflow: hidden !important;
+}
+
+${S} .video-page-card-small .info > a,
+${S} .video-page-card-small .title {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .video-page-card-small .info > a:hover,
+${S} .video-page-card-small .title:hover {
+  color: var(--bui-accent) !important;
+}
+
+${S} .video-page-card-small .upname,
+${S} .video-page-card-small .playinfo {
+  color: var(--bui-text-3) !important;
+}
+
+/* ===== 4. AD, GAME PROMO, LIVE DIVERSION & ACTIVITY BANNER PURIFICATION ===== */
+${S} #slide_ad,
+${S} .slide-ad-exp,
+${S} .ad-report,
+${S} .ad-floor-exp,
+${S} #bannerAd,
+${S} #right-bottom-banner,
+${S} .video-card-ad-small,
+${S} .video-page-special-card-small,
+${S} .video-page-game-card-small,
+${S} .video-page-operator-card-small,
+${S} .video-ad-creative-card,
+${S} .vcd,
+${S} .pop-live-small-mode,
+${S} #live_recommand_report,
+${S} .live-order-m-exp,
+${S} #activity_vote,
+${S} .activity-m-v1,
+${S} .strip-ad,
+${S} .inside-wrp,
+${S} .reply-notice,
+${S} .comment-notice,
+${S} bili-comments-notice,
+${S} .fixed-sidenav-storage,
+${S} .palette-button-wrap,
+${S} [data-bui-video-clutter="true"] {
+  display: none !important;
+}
+
+/* ===== 5. DARK-MODE & FROSTED FIX FOR VIDEO MODALS & POPOVERS ===== */
+${S} .bili-dialog-m .box,
+${S} .collection-m-exp,
+${S} .coin-operated-m-exp,
+${S} .bili-modal,
+${S} .vui_dialog,
+${S} .vui_popover,
+${S} .van-popover,
+${S} .video-share-popover,
+${S} [role="dialog"] {
+  background: var(--bui-glass-bg-elevated) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 18px !important;
+  color: var(--bui-text-1) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+}
+
+${S} .collection-m-exp *,
+${S} .coin-operated-m-exp *,
+${S} .bili-dialog-m .box * {
+  border-color: var(--bui-divider);
+}
+`.trim();
+}
