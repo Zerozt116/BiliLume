@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../src/adapters/registry';
+import BuiIcon from '../../src/components/BuiIcon.vue';
 import { updateSettings, useSettingsStore } from '../../src/stores/settings';
 import { normalizeHex, type PresetId, type ThemeMode } from '../../src/stores/settings-schema';
 import { PRESET_THEMES } from '../../src/theme/presets';
@@ -80,7 +81,9 @@ function togglePage(id: PageId) {
   <div class="popup-wrap" :style="popupStyleVars">
     <div class="popup-head">
       <div class="popup-brand">
-        <span class="popup-logo">B</span>
+        <span class="popup-logo">
+          <BuiIcon name="bili" :size="15" />
+        </span>
         <span>BiliGlass</span>
       </div>
       <button
@@ -100,21 +103,24 @@ function togglePage(id: PageId) {
           :class="{ 'is-active': settings.theme.mode === 'light' }"
           @click="setMode('light')"
         >
-          浅色
+          <BuiIcon name="sun" :size="13" />
+          <span>浅色</span>
         </button>
         <button
           type="button"
           :class="{ 'is-active': settings.theme.mode === 'dark' }"
           @click="setMode('dark')"
         >
-          深色
+          <BuiIcon name="moon" :size="13" />
+          <span>深色</span>
         </button>
         <button
           type="button"
           :class="{ 'is-active': settings.theme.mode === 'system' }"
           @click="setMode('system')"
         >
-          跟随系统
+          <BuiIcon name="monitor" :size="13" />
+          <span>跟随系统</span>
         </button>
       </div>
 

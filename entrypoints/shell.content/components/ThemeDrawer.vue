@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../../src/adapters/registry';
+import BuiIcon from '../../../src/components/BuiIcon.vue';
 import {
   clearLocalWallpaper,
   saveLocalWallpaper,
@@ -201,8 +202,13 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
   <div v-if="open" class="bui-drawer-backdrop" @click="emit('close')" />
   <aside v-if="open" class="bui-drawer" aria-label="BiliGlass 外观与主题色设置">
     <div class="bui-drawer-head">
-      <span class="bui-drawer-title">🎨 BiliGlass 外观与主题色</span>
-      <button type="button" class="bui-icon-btn" title="关闭" @click="emit('close')">✕</button>
+      <span class="bui-drawer-title">
+        <BuiIcon name="palette" :size="16" />
+        <span>BiliGlass 外观与主题色</span>
+      </span>
+      <button type="button" class="bui-icon-btn" title="关闭" @click="emit('close')">
+        <BuiIcon name="close" :size="16" />
+      </button>
     </div>
 
     <div class="bui-drawer-body">
@@ -216,7 +222,8 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
             :class="{ 'is-active': settings.theme.mode === 'light' }"
             @click="setMode('light')"
           >
-            ☀ 浅色
+            <BuiIcon name="sun" :size="14" />
+            <span>浅色</span>
           </button>
           <button
             type="button"
@@ -224,7 +231,8 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
             :class="{ 'is-active': settings.theme.mode === 'dark' }"
             @click="setMode('dark')"
           >
-            🌙 深色
+            <BuiIcon name="moon" :size="14" />
+            <span>深色</span>
           </button>
           <button
             type="button"
@@ -232,7 +240,8 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
             :class="{ 'is-active': settings.theme.mode === 'system' }"
             @click="setMode('system')"
           >
-            🖥 跟随系统
+            <BuiIcon name="monitor" :size="14" />
+            <span>跟随系统</span>
           </button>
         </div>
       </section>
@@ -365,7 +374,8 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
           </div>
           <div class="bui-custom-row" style="justify-content: space-between">
             <label class="bui-chip" style="cursor: pointer">
-              上传本地图片
+              <BuiIcon name="upload" :size="13" />
+              <span>上传本地图片</span>
               <input
                 type="file"
                 accept="image/*"

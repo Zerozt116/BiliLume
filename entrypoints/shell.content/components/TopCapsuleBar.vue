@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { PageId } from '../../../src/adapters/registry';
+import BuiIcon from '../../../src/components/BuiIcon.vue';
 import { SEARCH_HISTORY_STORAGE_KEY } from '../../../src/stores/settings';
 import type { BiliUiSettings } from '../../../src/stores/settings-schema';
 import type {
@@ -217,7 +218,9 @@ onBeforeUnmount(() => {
     <header class="bui-topbar" aria-label="BiliGlass 全局导航">
       <!-- Left Frosted Capsule: Primary Navigation -->
       <nav class="bui-glass-capsule" aria-label="主导航">
-        <a class="bui-brand" href="https://www.bilibili.com/" title="BiliGlass 首页">B</a>
+        <a class="bui-brand" href="https://www.bilibili.com/" title="BiliGlass 首页">
+          <BuiIcon name="bili" :size="18" />
+        </a>
         <a
           class="bui-nav-link"
           :class="{ 'is-active': activePage === 'home' }"
@@ -248,7 +251,9 @@ onBeforeUnmount(() => {
           :class="{ 'is-focused': searchFocused }"
           @submit.prevent="submitSearch()"
         >
-          <span class="bui-search-icon" aria-hidden="true">⌕</span>
+          <span class="bui-search-icon" aria-hidden="true">
+            <BuiIcon name="search" :size="15" />
+          </span>
           <input
             ref="searchInputRef"
             v-model="searchQuery"
@@ -279,7 +284,7 @@ onBeforeUnmount(() => {
               class="bui-suggest-item"
               @click="submitSearch(item)"
             >
-              <span>⌕</span>
+              <BuiIcon name="search" :size="14" />
               <span>{{ item }}</span>
             </button>
           </div>
@@ -312,7 +317,10 @@ onBeforeUnmount(() => {
           @mouseenter="openHover('watchlater')"
           @mouseleave="scheduleCloseHover"
         >
-          <a class="bui-icon-btn" href="https://www.bilibili.com/watchlater/#/list">稍后再看</a>
+          <a class="bui-icon-btn" href="https://www.bilibili.com/watchlater/#/list">
+            <BuiIcon name="clock" :size="15" />
+            <span>稍后再看</span>
+          </a>
           <div
             v-if="activeHover === 'watchlater'"
             class="bui-popover bui-hover-card"
@@ -324,9 +332,10 @@ onBeforeUnmount(() => {
               <a
                 class="bui-text-btn"
                 href="https://www.bilibili.com/watchlater/#/list"
-                style="text-decoration: none"
+                style="text-decoration: none; display: inline-flex; align-items: center; gap: 2px"
               >
-                查看全部 →
+                <span>查看全部</span>
+                <BuiIcon name="chevron-right" :size="13" />
               </a>
             </div>
             <div v-if="watchLater.items.length === 0" class="bui-row-sub" style="padding: 8px 2px">
@@ -364,7 +373,7 @@ onBeforeUnmount(() => {
             rel="noopener noreferrer"
             title="消息通知"
           >
-            <span>🔔</span>
+            <BuiIcon name="bell" :size="16" />
             <span v-if="unread.total > 0" class="bui-badge">
               {{ unread.total > 99 ? '99+' : unread.total }}
             </span>
@@ -403,7 +412,7 @@ onBeforeUnmount(() => {
           title="主题色与外观设置"
           @click="emit('toggleDrawer')"
         >
-          🎨
+          <BuiIcon name="palette" :size="16" />
         </button>
 
         <!-- Profile Avatar -->
@@ -422,7 +431,7 @@ onBeforeUnmount(() => {
             :title="profile.isLogin ? `${profile.uname} 的个人主页` : '登录 Bilibili'"
           >
             <img v-if="profile.isLogin && profile.face" :src="profile.face" alt="" />
-            <span v-else>我</span>
+            <BuiIcon v-else name="user" :size="15" />
           </a>
           <div
             v-if="activeHover === 'profile'"
@@ -438,14 +447,14 @@ onBeforeUnmount(() => {
                 :href="`https://space.bilibili.com/${profile.mid}`"
               >
                 <span>进入个人主页</span>
-                <span>→</span>
+                <BuiIcon name="chevron-right" :size="14" />
               </a>
               <a
                 class="bui-msg-link"
                 :href="`https://space.bilibili.com/${profile.mid}/favlist`"
               >
                 <span>我的收藏夹</span>
-                <span>→</span>
+                <BuiIcon name="chevron-right" :size="14" />
               </a>
             </template>
             <template v-else>
@@ -453,7 +462,7 @@ onBeforeUnmount(() => {
               <div class="bui-row-sub">登录后即可同步个人主页、收藏夹与稍后再看。</div>
               <a class="bui-msg-link" href="https://passport.bilibili.com/login">
                 <span>前往登录</span>
-                <span>→</span>
+                <BuiIcon name="chevron-right" :size="14" />
               </a>
             </template>
           </div>

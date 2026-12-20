@@ -238,6 +238,9 @@
 }
 
 .bui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid var(--bui-divider);
   background: rgba(128, 128, 128, 0.08);
   color: var(--bui-text-2);
@@ -292,6 +295,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   height: 32px;
   min-width: 32px;
   padding: 0 9px;
@@ -481,6 +485,9 @@
 }
 
 .bui-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 15px;
   font-weight: 700;
 }
@@ -517,6 +524,10 @@
 }
 
 .bui-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border: none;
   background: transparent;
   color: var(--bui-text-2);
