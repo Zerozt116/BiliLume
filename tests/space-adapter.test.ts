@@ -109,6 +109,9 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain(':not([data-bui-space-btn="primary"])');
     expect(css).toContain(':not([data-bui-space-btn="secondary"])');
     expect(css).toContain('[data-bui-space-btn="primary"] *');
+    expect(css).toContain('border-radius: 8px !important');
+    expect(css).toContain(':is(div, span, button, a)');
+    expect(css).toContain('.vui_popover:not(:has([data-bui-space-btn]))');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
   });
 
@@ -325,5 +328,73 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     const followedBtn = document.getElementById('followed-btn') as HTMLElement;
     expect(followedBtn.getAttribute('data-bui-space-btn')).toBe('secondary');
     expect(followedBtn.querySelector('[data-bui-space-btn]')).toBeNull();
+  });
+
+  it('unwraps nested .vui_popover > .follow-btn > button.vui_button, pure-div pills, and <a><button> message links without tagging outer wrappers', () => {
+    // 1. Nested .vui_popover > .follow-btn > button.vui_button.vui_button--blue + popover menu
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="upinfo-btn-panel">
+            <div class="vui_popover" id="outer-pop">
+              <div class="follow-btn" id="mid-wrap">
+                <button class="vui_button vui_button--blue" id="inner-follow-btn">
+                  <svg><path d="M12 5v14"/></svg>
+                  <span>关注</span>
+                </button>
+              </div>
+              <div class="vui_popover-content" id="inner-pop-menu">设置分组</div>
+            </div>
+            <a href="//message.bilibili.com/#/whisper/mid999" id="msg-anchor">
+              <button class="vui_button" id="msg-inner-btn">发消息</button>
+            </a>
+          </div>
+        </div>
+        <div class="nav-bar"></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.getElementById('outer-pop')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('mid-wrap')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('inner-pop-menu')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('inner-follow-btn')?.getAttribute('data-bui-space-btn')).toBe(
+      'primary',
+    );
+    expect(document.getElementById('msg-anchor')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('msg-inner-btn')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
+
+    // 2. Pure-div nested .space-follow-btn > .vui_popover > .follow-pill > (svg + span) + popover menu
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="upinfo-btn-panel">
+            <div class="space-follow-btn" id="div-outer">
+              <div class="vui_popover" id="div-pop">
+                <div class="follow-pill" id="div-pill">
+                  <svg><path d="M12 5v14"/></svg>
+                  <span>+ 关注</span>
+                </div>
+                <div class="vui_popover-content" id="div-pop-menu">设置分组</div>
+              </div>
+            </div>
+            <a href="//message.bilibili.com/#/whisper/mid999">发消息</a>
+          </div>
+        </div>
+        <div class="nav-bar"></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.getElementById('div-outer')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('div-pop')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('div-pop-menu')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('div-pill')?.getAttribute('data-bui-space-btn')).toBe('primary');
   });
 });

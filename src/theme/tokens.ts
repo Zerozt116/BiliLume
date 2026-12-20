@@ -194,7 +194,11 @@ export function buildHostThemeCss(
   const nativeBridge = `
   --brand_pink: var(--bui-accent);
   --Pi5: var(--bui-accent);
+  --Pi6: var(--bui-accent-hover);
   --brand_blue: var(--bui-accent);
+  --Lb5: var(--bui-accent);
+  --Lb5_u: var(--bui-accent);
+  --Lb6: var(--bui-accent-hover);
   --bg1: var(--bui-bg-canvas);
   --bg2: var(--bui-glass-bg);
   --bg3: var(--bui-glass-bg-elevated);
