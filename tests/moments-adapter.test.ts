@@ -138,7 +138,8 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('top: 68px !important');
     expect(css).toContain('height: 32px !important');
     expect(css).toContain('padding: 0 14px !important');
-    expect(css).toContain('.bili-dyn-list-tabs__ind {\n  display: none !important;');
+    expect(css).toContain('.bili-dyn-list-tabs__highlight');
+    expect(css).toContain('.bili-dyn-list-tabs__item::after');
     expect(css).toContain('.bili-dyn-item');
     expect(css).toContain('.bili-dyn-card-video');
     expect(css).toContain('.bili-dyn-content__orig');

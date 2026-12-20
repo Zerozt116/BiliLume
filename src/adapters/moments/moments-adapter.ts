@@ -243,8 +243,19 @@ ${S} .bili-dyn-list-tabs__item.active {
   font-weight: 600 !important;
 }
 
-${S} .bili-dyn-list-tabs__ind {
+${S} .bili-dyn-list-tabs__highlight,
+${S} .bili-dyn-list-tabs__ind,
+${S} .bili-dyn-list-tabs__line,
+${S} .bili-dyn-list-tabs__slider,
+${S} .bili-dyn-list-tabs [class*="highlight"],
+${S} .bili-dyn-list-tabs [class*="slider"],
+${S} .bili-dyn-list-tabs > :not(.bili-dyn-list-tabs__list):empty,
+${S} .bili-dyn-list-tabs__list > :not(.bili-dyn-list-tabs__item):empty,
+${S} .bili-dyn-list-tabs__item::after,
+${S} .bili-dyn-list-tabs__item::before {
   display: none !important;
+  content: none !important;
+  opacity: 0 !important;
 }
 
 /* ===== 4. CENTERED FROSTED DYNAMIC CARDS (SINGLE-LAYER BLUR, 120HZ) ===== */
