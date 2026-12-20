@@ -383,7 +383,15 @@
   width: 220px;
 }
 
+.bui-wl-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .bui-wl-item {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -396,6 +404,26 @@
 
 .bui-wl-item:hover {
   background: rgba(128, 128, 128, 0.12);
+}
+
+.bui-wl-remove-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--bui-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.bui-wl-remove-btn:hover {
+  background: var(--bui-accent-soft);
+  color: var(--bui-accent);
 }
 
 .bui-wl-thumb {

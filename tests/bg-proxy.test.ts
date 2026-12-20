@@ -221,4 +221,182 @@ describe('createBgProxyHandler', () => {
       },
     });
   });
+
+  it('proxies library history, favorites, watchlater, and deletion endpoints cleanly', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/x/web-interface/history/cursor')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              cursor: { max: 100, view_at: 1700000000, business: 'archive' },
+              list: [
+                {
+                  title: 'History Video',
+                  cover: 'https://i0.hdslb.com/h.jpg',
+                  author_name: 'UP',
+                  author_mid: 1,
+                  view_at: 1700000000,
+                  progress: 60,
+                  duration: 120,
+                  history: { oid: 100, bvid: 'BV1H1', cid: 1, page: 1, business: 'archive' },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/web-interface/history/search')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              page: { pn: 1, total: 1 },
+              list: [
+                {
+                  title: 'Searched History',
+                  cover: 'https://i0.hdslb.com/hs.jpg',
+                  author_name: 'UP',
+                  author_mid: 1,
+                  view_at: 1700000000,
+                  progress: -1,
+                  duration: 100,
+                  history: { oid: 101, bvid: 'BV1HS', cid: 1, page: 1, business: 'archive' },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/v2/history/delete')) {
+        return new Response(JSON.stringify({ code: 0 }), { status: 200 });
+      }
+      if (url.includes('/x/web-interface/nav')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { isLogin: true, mid: 8888, uname: 'Tester', face: '' },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/v3/fav/folder/created/list-all')) {
+        expect(url).toContain('up_mid=8888');
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { list: [{ id: 555, title: '默认收藏夹', media_count: 1 }] },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/v3/fav/resource/list')) {
+        expect(url).toContain('media_id=555');
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              has_more: false,
+              info: { media_count: 1 },
+              medias: [
+                {
+                  id: 9001,
+                  type: 2,
+                  bvid: 'BV1FAV',
+                  title: 'Fav Video',
+                  cover: 'https://i0.hdslb.com/f.jpg',
+                  duration: 180,
+                  attr: 0,
+                  upper: { mid: 2, name: 'FavUP', face: '' },
+                  cnt_info: { play: 100, danmaku: 5 },
+                  fav_time: 1700000000,
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/v3/fav/resource/batch-del')) {
+        return new Response(JSON.stringify({ code: 0 }), { status: 200 });
+      }
+      if (url.includes('/x/v2/history/toview/web')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              count: 1,
+              list: [
+                {
+                  aid: 77,
+                  bvid: 'BV1WL',
+                  cid: 88,
+                  title: 'WL Video',
+                  pic: 'https://i0.hdslb.com/w.jpg',
+                  duration: 200,
+                  progress: 50,
+                  add_at: 1700000000,
+                  stat: { view: 500, danmaku: 3 },
+                  owner: { mid: 3, name: 'WLUP', face: '' },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: -404 }), { status: 404 });
+    });
+
+    const handler = createBgProxyHandler({ fetchImpl: fetcher, now: () => 30_000 });
+
+    const hist = await handler({ type: 'bui:library-history' });
+    expect(hist.ok).toBe(true);
+    if (hist.ok && 'cards' in hist.data) {
+      expect(hist.data.cards[0]?.bvid).toBe('BV1H1');
+    }
+
+    const histSearch = await handler({ type: 'bui:library-history', keyword: 'Searched', page: 1 });
+    expect(histSearch.ok).toBe(true);
+    if (histSearch.ok && 'cards' in histSearch.data) {
+      expect(histSearch.data.cards[0]?.bvid).toBe('BV1HS');
+    }
+
+    const histDel = await handler({
+      type: 'bui:library-history-delete',
+      kid: 'archive_100',
+      csrf: 'tok',
+    });
+    expect(histDel).toEqual({ ok: true, data: { deleted: true } });
+
+    const folders = await handler({ type: 'bui:library-fav-folders' });
+    expect(folders.ok).toBe(true);
+    if (folders.ok && 'folders' in folders.data) {
+      expect(folders.data.folders[0]?.id).toBe(555);
+    }
+
+    const favItems = await handler({ type: 'bui:library-fav-items', mediaId: 555, page: 1 });
+    expect(favItems.ok).toBe(true);
+    if (favItems.ok && 'cards' in favItems.data) {
+      expect(favItems.data.cards[0]?.bvid).toBe('BV1FAV');
+    }
+
+    const favDel = await handler({
+      type: 'bui:library-fav-remove',
+      mediaId: 555,
+      resourceId: 9001,
+      resourceType: 2,
+      csrf: 'tok',
+    });
+    expect(favDel).toEqual({ ok: true, data: { deleted: true } });
+
+    const wl = await handler({ type: 'bui:library-watchlater' });
+    expect(wl.ok).toBe(true);
+    if (wl.ok && 'cards' in wl.data) {
+      expect(wl.data.cards[0]?.bvid).toBe('BV1WL');
+    }
+  });
 });

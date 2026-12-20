@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { readBiliCsrf } from '../../../src/adapters/library/library';
 import type { PageId } from '../../../src/adapters/registry';
 import { extractSearchKeywordFromUrl } from '../../../src/adapters/search/search-adapter';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
@@ -139,6 +140,23 @@ function scheduleCloseHover() {
   hoverCloseTimer = window.setTimeout(() => {
     activeHover.value = null;
   }, 160);
+}
+
+async function removeWatchLaterItem(bvid: string) {
+  const csrf = readBiliCsrf();
+  if (!bvid || !csrf) return;
+  const res = await proxyCall<{ added: boolean }>({
+    type: 'bui:watchlater-toggle',
+    bvid,
+    add: false,
+    csrf,
+  });
+  if (res) {
+    watchLater.value = {
+      total: Math.max(0, watchLater.value.total - 1),
+      items: watchLater.value.items.filter((item) => item.bvid !== bvid),
+    };
+  }
 }
 
 function formatDuration(sec: number): string {
@@ -350,22 +368,34 @@ onBeforeUnmount(() => {
             <div v-if="watchLater.items.length === 0" class="bui-row-sub" style="padding: 8px 2px">
               暂无稍后再看视频或尚未登录
             </div>
-            <a
+            <div
               v-for="item in watchLater.items"
               :key="item.bvid"
-              class="bui-wl-item"
-              :href="`https://www.bilibili.com/list/watchlater?bvid=${item.bvid}`"
-              :target="linkTarget"
-              rel="noopener noreferrer"
+              class="bui-wl-row"
             >
-              <img v-if="item.pic" class="bui-wl-thumb" :src="item.pic" alt="" loading="lazy" />
-              <div class="bui-wl-meta">
-                <div class="bui-wl-title">{{ item.title }}</div>
-                <div class="bui-wl-sub">
-                  {{ item.ownerName }} · {{ formatDuration(item.duration) }}
+              <a
+                class="bui-wl-item"
+                :href="`https://www.bilibili.com/list/watchlater?bvid=${item.bvid}`"
+                :target="linkTarget"
+                rel="noopener noreferrer"
+              >
+                <img v-if="item.pic" class="bui-wl-thumb" :src="item.pic" alt="" loading="lazy" />
+                <div class="bui-wl-meta">
+                  <div class="bui-wl-title">{{ item.title }}</div>
+                  <div class="bui-wl-sub">
+                    {{ item.ownerName }} · {{ formatDuration(item.duration) }}
+                  </div>
                 </div>
-              </div>
-            </a>
+              </a>
+              <button
+                type="button"
+                class="bui-wl-remove-btn"
+                title="移出稍后再看"
+                @click.prevent.stop="removeWatchLaterItem(item.bvid)"
+              >
+                <BuiIcon name="trash" :size="13" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -460,7 +490,7 @@ onBeforeUnmount(() => {
               </a>
               <a
                 class="bui-msg-link"
-                :href="`https://space.bilibili.com/${profile.mid}/favlist`"
+                href="https://www.bilibili.com/account/history?tab=favorites"
               >
                 <span>我的收藏夹</span>
                 <BuiIcon name="chevron-right" :size="14" />

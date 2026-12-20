@@ -6,6 +6,18 @@ import {
   type HomeFeedPayload,
   type HomeTabId,
 } from '../adapters/home/feed';
+import {
+  normalizeFavoriteFolders,
+  normalizeFavoriteResources,
+  normalizeHistoryCursorData,
+  normalizeHistorySearchData,
+  normalizeWatchLaterList,
+  type HistoryCursor,
+  type LibraryFavFoldersPayload,
+  type LibraryFavItemsPayload,
+  type LibraryHistoryPayload,
+  type LibraryWatchLaterPayload,
+} from '../adapters/library/library';
 import { extractWbiKeys, signWbiParams } from './wbi';
 
 export type BgProxyRequest =
@@ -15,7 +27,19 @@ export type BgProxyRequest =
   | { type: 'bui:nav-profile' }
   | { type: 'bui:home-feed'; tab: HomeTabId; page?: number; offset?: string }
   | { type: 'bui:watchlater-toggle'; bvid: string; add: boolean; csrf: string }
-  | { type: 'bui:video-preview'; bvid: string; cid?: number };
+  | { type: 'bui:video-preview'; bvid: string; cid?: number }
+  | { type: 'bui:library-history'; cursor?: HistoryCursor; keyword?: string; page?: number }
+  | { type: 'bui:library-history-delete'; kid: string; csrf: string }
+  | { type: 'bui:library-fav-folders' }
+  | { type: 'bui:library-fav-items'; mediaId: number; page?: number; keyword?: string }
+  | {
+      type: 'bui:library-fav-remove';
+      mediaId: number;
+      resourceId: number;
+      resourceType: number;
+      csrf: string;
+    }
+  | { type: 'bui:library-watchlater' };
 
 export interface VideoPreviewData {
   url: string;
@@ -62,7 +86,12 @@ export type BgProxyResponse =
         | NavProfileData
         | HomeFeedPayload
         | VideoPreviewData
-        | { added: boolean };
+        | LibraryHistoryPayload
+        | LibraryFavFoldersPayload
+        | LibraryFavItemsPayload
+        | LibraryWatchLaterPayload
+        | { added: boolean }
+        | { deleted: boolean };
     }
   | { ok: false; error: string };
 
@@ -465,6 +494,186 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
             },
           };
         });
+      }
+
+      case 'bui:library-history': {
+        try {
+          const kw = (req.keyword ?? '').trim();
+          const nowSec = Math.floor(now() / 1000);
+          if (kw) {
+            const page = Math.max(1, req.page ?? 1);
+            const ps = 24;
+            const url =
+              `https://api.bilibili.com/x/web-interface/history/search?pn=${page}&ps=${ps}` +
+              `&keyword=${encodeURIComponent(kw)}&business=all`;
+            const res = await fetchImpl(url, { credentials: 'include' });
+            if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+            const json = (await res.json()) as { code: number; data?: unknown };
+            if (json.code === -101) {
+              return { ok: true, data: { cards: [], hasMore: false, requiresLogin: true } };
+            }
+            if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+            return { ok: true, data: normalizeHistorySearchData(json.data, page, ps, nowSec) };
+          }
+
+          const params = new URLSearchParams({
+            ps: '24',
+            max: String(req.cursor?.max ?? 0),
+            view_at: String(req.cursor?.viewAt ?? 0),
+          });
+          if (req.cursor?.business) {
+            params.set('business', req.cursor.business);
+          }
+          const res = await fetchImpl(
+            `https://api.bilibili.com/x/web-interface/history/cursor?${params.toString()}`,
+            { credentials: 'include' },
+          );
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; data?: unknown };
+          if (json.code === -101) {
+            return { ok: true, data: { cards: [], hasMore: false, requiresLogin: true } };
+          }
+          if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+          return { ok: true, data: normalizeHistoryCursorData(json.data, nowSec) };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+
+      case 'bui:library-history-delete': {
+        try {
+          if (!req.kid || !req.csrf) {
+            return { ok: false, error: 'Missing history kid or login csrf' };
+          }
+          const body = new URLSearchParams({ kid: req.kid, csrf: req.csrf });
+          const res = await fetchImpl('https://api.bilibili.com/x/v2/history/delete', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+          });
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; message?: string };
+          if (json.code !== 0) {
+            return { ok: false, error: json.message || `API code ${json.code}` };
+          }
+          return { ok: true, data: { deleted: true } };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+
+      case 'bui:library-fav-folders': {
+        try {
+          const navRes = await fetchImpl('https://api.bilibili.com/x/web-interface/nav', {
+            credentials: 'include',
+          });
+          if (!navRes.ok) return { ok: false, error: `HTTP ${navRes.status}` };
+          const navJson = (await navRes.json()) as {
+            code: number;
+            data?: { isLogin?: boolean; mid?: number };
+          };
+          const mid = navJson.data?.mid ?? 0;
+          if (!navJson.data?.isLogin || !mid) {
+            return { ok: true, data: { folders: [], requiresLogin: true } };
+          }
+          const res = await fetchImpl(
+            `https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid=${mid}&type=2`,
+            { credentials: 'include' },
+          );
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; data?: unknown };
+          if (json.code === -101) {
+            return { ok: true, data: { folders: [], requiresLogin: true } };
+          }
+          if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+          return { ok: true, data: { folders: normalizeFavoriteFolders(json.data) } };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+
+      case 'bui:library-fav-items': {
+        try {
+          const page = Math.max(1, req.page ?? 1);
+          const params = new URLSearchParams({
+            media_id: String(req.mediaId),
+            pn: String(page),
+            ps: '20',
+            keyword: (req.keyword ?? '').trim(),
+            order: 'mtime',
+            type: '0',
+            tid: '0',
+            platform: 'web',
+          });
+          const res = await fetchImpl(
+            `https://api.bilibili.com/x/v3/fav/resource/list?${params.toString()}`,
+            { credentials: 'include' },
+          );
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; data?: unknown };
+          if (json.code === -101) {
+            return {
+              ok: true,
+              data: { cards: [], hasMore: false, totalCount: 0, requiresLogin: true },
+            };
+          }
+          if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+          return {
+            ok: true,
+            data: normalizeFavoriteResources(json.data, Math.floor(now() / 1000)),
+          };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+
+      case 'bui:library-fav-remove': {
+        try {
+          if (!req.mediaId || !req.resourceId || !req.csrf) {
+            return { ok: false, error: 'Missing favorite params or login csrf' };
+          }
+          const body = new URLSearchParams({
+            resources: `${req.resourceId}:${req.resourceType || 2}`,
+            media_id: String(req.mediaId),
+            platform: 'web',
+            csrf: req.csrf,
+          });
+          const res = await fetchImpl('https://api.bilibili.com/x/v3/fav/resource/batch-del', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+          });
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; message?: string };
+          if (json.code !== 0) {
+            return { ok: false, error: json.message || `API code ${json.code}` };
+          }
+          return { ok: true, data: { deleted: true } };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+
+      case 'bui:library-watchlater': {
+        try {
+          const res = await fetchImpl('https://api.bilibili.com/x/v2/history/toview/web', {
+            credentials: 'include',
+          });
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; data?: unknown };
+          if (json.code === -101) {
+            return { ok: true, data: { cards: [], totalCount: 0, requiresLogin: true } };
+          }
+          if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+          return {
+            ok: true,
+            data: normalizeWatchLaterList(json.data, Math.floor(now() / 1000)),
+          };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
       }
     }
   };
