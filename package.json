@@ -1,0 +1,29 @@
+{
+  "name": "biliglass",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "浮光毛玻璃 + 三段式顶部胶囊 + 自定义主题色 Bilibili 界面美化浏览器扩展",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "compile": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vue/test-utils": "^2.4.6",
+    "@wxt-dev/module-vue": "^1.0.3",
+    "happy-dom": "^17.4.4",
+    "typescript": "^5.8.2",
+    "vitest": "^3.2.4",
+    "vue-tsc": "^2.2.8",
+    "wxt": "^0.21.5"
+  }
+}
