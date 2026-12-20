@@ -147,8 +147,18 @@ export function wcagContrastRatio(a: RgbColor, b: RgbColor): number {
 const WHITE_RGB: RgbColor = { r: 255, g: 255, b: 255 };
 const DARK_FG_RGB: RgbColor = { r: 17, g: 19, b: 24 };
 
+export const WHITE_FIRST_MIN_CONTRAST = 2.5;
+
 export function pickReadableForeground(bgRgb: RgbColor): '#FFFFFF' | '#111318' {
   const whiteContrast = wcagContrastRatio(bgRgb, WHITE_RGB);
   const darkContrast = wcagContrastRatio(bgRgb, DARK_FG_RGB);
+  const oklch = rgbToOklch(bgRgb.r, bgRgb.g, bgRgb.b);
+
+  if (
+    whiteContrast >= WHITE_FIRST_MIN_CONTRAST &&
+    !(oklch.l >= 0.74 && oklch.h >= 65 && oklch.h <= 135)
+  ) {
+    return '#FFFFFF';
+  }
   return darkContrast > whiteContrast ? '#111318' : '#FFFFFF';
 }

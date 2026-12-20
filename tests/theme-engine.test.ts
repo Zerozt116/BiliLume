@@ -44,7 +44,21 @@ describe('OKLCH color conversions', () => {
 });
 
 describe('deriveThemePalette & custom theme color safety', () => {
-  it('clamps extreme pale yellow in light mode and ensures readable foreground >= 4.5:1', () => {
+  it('uses crisp white (#FFFFFF) foreground across all 6 presets in both light and dark modes', () => {
+    for (const preset of PRESET_THEMES) {
+      for (const mode of ['light', 'dark'] as const) {
+        const palette = deriveThemePalette(preset.hex, mode, {
+          ambientFollowAccent: true,
+          glassBlurLevel: 'standard',
+        });
+        expect(palette.accentFg).toBe('#FFFFFF');
+        const contrast = wcagContrastRatio(hexToRgb(palette.accentHex), hexToRgb('#FFFFFF'));
+        expect(contrast).toBeGreaterThanOrEqual(2.5);
+      }
+    }
+  });
+
+  it('clamps extreme pale yellow in light mode and falls back to readable dark foreground >= 4.5:1', () => {
     const palette = deriveThemePalette('#FFFF99', 'light', {
       ambientFollowAccent: true,
       glassBlurLevel: 'standard',
@@ -53,6 +67,7 @@ describe('deriveThemePalette & custom theme color safety', () => {
     const oklch = rgbToOklch(accentRgb.r, accentRgb.g, accentRgb.b);
     expect(oklch.l).toBeGreaterThanOrEqual(0.46);
     expect(oklch.l).toBeLessThanOrEqual(0.68);
+    expect(palette.accentFg).toBe('#111318');
 
     const contrast = wcagContrastRatio(accentRgb, hexToRgb(palette.accentFg));
     expect(contrast).toBeGreaterThanOrEqual(4.5);
@@ -65,12 +80,13 @@ describe('deriveThemePalette & custom theme color safety', () => {
     });
     const accentRgb = hexToRgb(palette.accentHex);
     const oklch = rgbToOklch(accentRgb.r, accentRgb.g, accentRgb.b);
-    expect(oklch.l).toBeGreaterThanOrEqual(0.62);
-    expect(oklch.l).toBeLessThanOrEqual(0.8);
+    expect(oklch.l).toBeGreaterThanOrEqual(0.6);
+    expect(oklch.l).toBeLessThanOrEqual(0.74);
     expect(palette.vars['--bui-glass-blur']).toBe('8px');
+    expect(palette.accentFg).toBe('#FFFFFF');
 
     const contrast = wcagContrastRatio(accentRgb, hexToRgb(palette.accentFg));
-    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    expect(contrast).toBeGreaterThanOrEqual(2.5);
   });
 
   it('switches ambient glow tokens based on ambientFollowAccent and blur levels', () => {

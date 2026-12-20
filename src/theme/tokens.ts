@@ -7,6 +7,7 @@ import {
   pickReadableForeground,
   rgbToOklch,
   wcagContrastRatio,
+  WHITE_FIRST_MIN_CONTRAST,
 } from './oklch';
 import { getPresetHex } from './presets';
 
@@ -53,24 +54,37 @@ export function deriveThemePalette(
   const base = rgbToOklch(rgb.r, rgb.g, rgb.b);
 
   // Clamp lightness per mode so extreme pale/dark custom picks never break visibility
-  const [minL, maxL] = mode === 'light' ? [0.48, 0.66] : [0.64, 0.78];
+  const [minL, maxL] = mode === 'light' ? [0.48, 0.66] : [0.62, 0.72];
   let accentL = clamp(base.l, minL, maxL);
   const accentC = clamp(base.c, 0, 0.26);
   const accentH = base.h;
 
-  // Guarantee >= 4.5:1 WCAG contrast against chosen foreground (#FFFFFF or #111318)
-  let accentRgb = oklchToRgb(accentL, accentC, accentH);
-  let accentFg = pickReadableForeground(accentRgb);
-  let contrast = wcagContrastRatio(accentRgb, hexToRgb(accentFg));
+  // White-first foreground for saturated accents; dark foreground fallback for pale yellow/lime/near-white picks
+  const isPaleCustomPick =
+    base.l >= 0.8 && ((base.h >= 65 && base.h <= 135) || base.c < 0.05);
 
-  for (let step = 0; step < 12 && contrast < 4.5; step++) {
-    accentL =
-      accentFg === '#FFFFFF'
-        ? clamp(accentL - 0.025, 0.36, maxL)
-        : clamp(accentL + 0.025, minL, 0.88);
-    accentRgb = oklchToRgb(accentL, accentC, accentH);
+  let accentRgb = oklchToRgb(accentL, accentC, accentH);
+  let accentFg: '#FFFFFF' | '#111318';
+
+  if (isPaleCustomPick) {
+    accentFg = '#111318';
+    const darkFgRgb = hexToRgb(accentFg);
+    for (let step = 0; step < 12 && wcagContrastRatio(accentRgb, darkFgRgb) < 4.5; step++) {
+      accentL = clamp(accentL + 0.025, minL, 0.88);
+      accentRgb = oklchToRgb(accentL, accentC, accentH);
+    }
+  } else {
+    const whiteRgb = hexToRgb('#FFFFFF');
+    const floorL = mode === 'light' ? 0.42 : 0.6;
+    for (
+      let step = 0;
+      step < 10 && wcagContrastRatio(accentRgb, whiteRgb) < WHITE_FIRST_MIN_CONTRAST;
+      step++
+    ) {
+      accentL = clamp(accentL - 0.015, floorL, maxL);
+      accentRgb = oklchToRgb(accentL, accentC, accentH);
+    }
     accentFg = pickReadableForeground(accentRgb);
-    contrast = wcagContrastRatio(accentRgb, hexToRgb(accentFg));
   }
 
   const accentHex = oklchToHex(accentL, accentC, accentH);
