@@ -106,6 +106,9 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('fill: currentColor !important');
     expect(css).toContain('svg[fill="none"]');
     expect(css).toContain('var(--bui-glass-bg-elevated)');
+    expect(css).toContain(':not([data-bui-space-btn="primary"])');
+    expect(css).toContain(':not([data-bui-space-btn="secondary"])');
+    expect(css).toContain('[data-bui-space-btn="primary"] *');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
   });
 
@@ -255,5 +258,72 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(
       document.querySelector('.space-header__wrap')?.getAttribute('data-bui-space-hero'),
     ).toBe('true');
+  });
+
+  it('handles UP follow button with follower count, 2-child popover wrapper, charge button, and live Follow/Unfollow toggling', () => {
+    // 1. Unfollowed "+ 关注 682.3万" (split spans, no --pink/--blue) + 充电 + 发消息
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="upinfo-btn-panel">
+            <button class="vui_button follow-btn" id="follow-btn">
+              <span>+</span><span>关注</span><span>682.3万</span>
+            </button>
+            <div class="charge-btn" id="charge-btn">充电</div>
+            <a href="//message.bilibili.com/#/whisper/mid999" id="msg-btn">发消息</a>
+          </div>
+        </div>
+        <div class="nav-bar"></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    const followBtn = document.getElementById('follow-btn') as HTMLElement;
+    expect(followBtn.getAttribute('data-bui-space-btn')).toBe('primary');
+    expect(followBtn.querySelector('[data-bui-space-btn]')).toBeNull();
+    expect(document.getElementById('charge-btn')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
+    expect(document.getElementById('msg-btn')?.getAttribute('data-bui-space-btn')).toBe('secondary');
+
+    // Simulate live click: "+ 关注 682.3万" -> "已关注"
+    followBtn.innerHTML = '<span>已关注</span><span>682.3万</span>';
+    tagSpaceDomStructure(document);
+    expect(followBtn.getAttribute('data-bui-space-btn')).toBe('secondary');
+    expect(followBtn.querySelector('[data-bui-space-btn]')).toBeNull();
+
+    // Simulate unfollow back to "+ 关注"
+    followBtn.innerHTML = '<span>+ 关注</span>';
+    tagSpaceDomStructure(document);
+    expect(followBtn.getAttribute('data-bui-space-btn')).toBe('primary');
+
+    // 2. Followed button inside 2-child .vui_popover with hidden dropdown menu
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="upinfo-btn-panel">
+            <div class="vui_popover" id="pop-wrap">
+              <button class="vui_button vui_button--blue" id="followed-btn">
+                <span>已关注</span><span>682.3万</span>
+              </button>
+              <div class="vui_popover-content" id="pop-menu">设置分组 取消关注</div>
+            </div>
+            <a href="//message.bilibili.com/#/whisper/mid999">发消息</a>
+          </div>
+        </div>
+        <div class="nav-bar"></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.getElementById('pop-wrap')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.getElementById('pop-menu')?.getAttribute('data-bui-space-btn')).toBeNull();
+    const followedBtn = document.getElementById('followed-btn') as HTMLElement;
+    expect(followedBtn.getAttribute('data-bui-space-btn')).toBe('secondary');
+    expect(followedBtn.querySelector('[data-bui-space-btn]')).toBeNull();
   });
 });

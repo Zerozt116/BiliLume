@@ -9,15 +9,64 @@ const SPACE_TAG_ATTRS = [
 ] as const;
 
 const SECONDARY_BTN_LABEL_RE =
-  /^(视角|访客视角|视角切换|换肤|个性装扮|装扮|空间设置|发消息|已关注|互相关注|特别关注|更多)$/;
+  /^(视角|访客视角|视角切换|换肤|个性装扮|装扮|空间设置|发消息|充电|为TA充电|包月充电|已关注|互相关注|特别关注|更多)$/;
 const VIEW_MODE_LABEL_RE = /^(视角|访客视角)\s*[：:]\s*\S+/;
-const PRIMARY_BTN_LABEL_RE = /^(\+?\s*关注|充电|为TA充电)$/;
+const FOLLOWED_LABEL_RE = /^(≡\s*)?(已关注|互相关注|特别关注)(\s*\d[\d.,]*\s*[万亿]?)?$/;
+const UNFOLLOWED_FOLLOW_RE = /^(\+?\s*关注)(\s*\d[\d.,]*\s*[万亿]?)?$/;
 const CONTENT_EXCLUDE_SELECTOR =
   '.space-main, #page-index, #page-video, #page-fav, #page-series-index, [data-bui-space-navbar="true"], [data-bui-space-grid="true"], .bili-video-card, .bili-dyn-item, .nav-bar, #navigator';
+const POPOVER_MENU_SELECTOR =
+  '.vui_popover-content, [class*="popover-content"], [class*="dropdown-menu"], [role="menu"], ul';
+const SEMANTIC_BTN_SELECTOR =
+  'button, a, [role="button"], .vui_button, .h-f-btn, [class*="follow-btn"], [class*="message-btn"], [class*="charge-btn"], [class*="more-btn"]';
 
 function isSecondaryButtonLabel(text: string): boolean {
-  if (!text || text.length > 16) return false;
-  return SECONDARY_BTN_LABEL_RE.test(text) || VIEW_MODE_LABEL_RE.test(text);
+  if (!text || text.length > 20) return false;
+  return (
+    SECONDARY_BTN_LABEL_RE.test(text) ||
+    VIEW_MODE_LABEL_RE.test(text) ||
+    FOLLOWED_LABEL_RE.test(text)
+  );
+}
+
+function getCleanButtonLabel(el: HTMLElement): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      const t = node.textContent ?? '';
+      if (t) parts.push(t);
+      return;
+    }
+    if (!(node instanceof Element)) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'svg' || tag === 'style' || tag === 'script') return;
+    if (node.matches(POPOVER_MENU_SELECTOR)) return;
+    for (const child of Array.from(node.childNodes)) {
+      walk(child);
+    }
+  };
+  walk(el);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function unwrapPopoverTriggerButton(el: HTMLElement): HTMLElement {
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'BUTTON' || tag === 'A' || el.classList.contains('vui_button')) {
+    return el;
+  }
+  const triggers = Array.from(el.querySelectorAll<HTMLElement>(SEMANTIC_BTN_SELECTOR)).filter(
+    (cand) => !cand.closest(POPOVER_MENU_SELECTOR),
+  );
+  if (triggers.length === 1 && triggers[0]) {
+    return triggers[0];
+  }
+  return unwrapSingleVisualButton(el);
+}
+
+function clearDescendantBtnTags(el: HTMLElement): void {
+  el.querySelectorAll<HTMLElement>('[data-bui-space-btn]').forEach((child) => {
+    child.removeAttribute('data-bui-space-btn');
+  });
 }
 
 function countControlChildren(el: HTMLElement): number {
@@ -64,39 +113,69 @@ function unwrapSingleVisualButton(el: HTMLElement): HTMLElement {
 }
 
 function tagSpaceHeaderButtons(root: HTMLElement): void {
+  // Clear previous header button tags so live Follow/Unfollow text changes re-evaluate cleanly
+  root.querySelectorAll<HTMLElement>('[data-bui-space-btn]').forEach((el) => {
+    if (!el.closest(CONTENT_EXCLUDE_SELECTOR)) {
+      el.removeAttribute('data-bui-space-btn');
+    }
+  });
+
   // 1. Label-based tagging across all Space top-header elements (excluding main content & navbar)
   const nodes = root.querySelectorAll<HTMLElement>('button, a, div, span');
   for (const node of nodes) {
     if (isUnsafeButtonContainer(node, root)) continue;
     if (node.closest(CONTENT_EXCLUDE_SELECTOR)) continue;
+    if (node.closest(POPOVER_MENU_SELECTOR)) continue;
     // Only evaluate elements without nested block/button children so toolbars are never tagged
     if (node.querySelector('button, a, div')) continue;
 
-    const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
-    if (!isSecondaryButtonLabel(text)) continue;
+    const text = getCleanButtonLabel(node);
+    const isSec = isSecondaryButtonLabel(text);
+    const isPrim = !isSec && UNFOLLOWED_FOLLOW_RE.test(text);
+    if (!isSec && !isPrim) continue;
 
-    let pill = node;
-    while (
-      pill.parentElement &&
-      !isUnsafeButtonContainer(pill.parentElement, root) &&
-      !pill.parentElement.closest(CONTENT_EXCLUDE_SELECTOR) &&
-      (pill.parentElement.textContent ?? '').replace(/\s+/g, ' ').trim() === text
+    // Never tag an inner <span> inside an enclosing semantic button control
+    const semanticBtn = node.closest<HTMLElement>(SEMANTIC_BTN_SELECTOR);
+    let pill: HTMLElement = node;
+    if (
+      semanticBtn &&
+      !isUnsafeButtonContainer(semanticBtn, root) &&
+      !semanticBtn.closest(CONTENT_EXCLUDE_SELECTOR) &&
+      !semanticBtn.closest(POPOVER_MENU_SELECTOR)
     ) {
-      const parent = pill.parentElement;
-      // Stop before multi-button toolbars (e.g. [视角：我自己 ∨] + icon-only [👕])
-      if (countControlChildren(parent) >= 2) break;
-      // Stop before 1-child popover wrappers once we already reached a div/button/a pill box
-      if (
-        parent.children.length === 1 &&
-        (pill.tagName === 'DIV' || pill.tagName === 'BUTTON' || pill.tagName === 'A')
+      pill = semanticBtn;
+    } else {
+      while (
+        pill.parentElement &&
+        !isUnsafeButtonContainer(pill.parentElement, root) &&
+        !pill.parentElement.closest(CONTENT_EXCLUDE_SELECTOR) &&
+        getCleanButtonLabel(pill.parentElement) === text
       ) {
-        break;
+        const parent = pill.parentElement;
+        // Stop before multi-button toolbars (e.g. [视角：我自己 ∨] + icon-only [👕])
+        if (countControlChildren(parent) >= 2) break;
+        // Stop before 1-child popover wrappers once we already reached a div/button/a pill box
+        if (
+          parent.children.length === 1 &&
+          (pill.tagName === 'DIV' || pill.tagName === 'BUTTON' || pill.tagName === 'A')
+        ) {
+          break;
+        }
+        pill = parent;
       }
-      pill = parent;
     }
 
+    const pillText = getCleanButtonLabel(pill);
+    const pillCls = String(pill.className || '');
+    const pillIsFollowed =
+      FOLLOWED_LABEL_RE.test(pillText) || /\b(h-unfollow|is-followed|followed)\b/.test(pillCls);
+    const pillIsPrimary =
+      !pillIsFollowed &&
+      (UNFOLLOWED_FOLLOW_RE.test(pillText) || /\bh-follow\b/.test(pillCls));
+
     if (!pill.closest('[data-bui-space-btn]')) {
-      pill.dataset.buiSpaceBtn = 'secondary';
+      pill.dataset.buiSpaceBtn = pillIsPrimary ? 'primary' : 'secondary';
+      clearDescendantBtnTags(pill);
     }
   }
 
@@ -104,7 +183,7 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
   const anchorSeeds = new Set<HTMLElement>();
   root
     .querySelectorAll<HTMLElement>(
-      'a[href*="message.bilibili.com"], [data-bui-space-btn="secondary"], .upinfo-btn-panel, .h-action',
+      'a[href*="message.bilibili.com"], [data-bui-space-btn], .upinfo-btn-panel, .h-action',
     )
     .forEach((el) => {
       if (!el.closest(CONTENT_EXCLUDE_SELECTOR)) anchorSeeds.add(el);
@@ -123,26 +202,29 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
     if (row.closest(CONTENT_EXCLUDE_SELECTOR)) continue;
     if (row.children.length < 2 || row.children.length > 6) continue;
 
-    const rowText = (row.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const rowText = getCleanButtonLabel(row);
     if (!/(关注|发消息|充电|视角|换肤)/.test(rowText)) continue;
 
     for (const rawChild of Array.from(row.children)) {
       if (!(rawChild instanceof HTMLElement)) continue;
+      if (rawChild.matches(POPOVER_MENU_SELECTOR)) continue;
       if (isUnsafeButtonContainer(rawChild, root)) continue;
-      const btn = unwrapSingleVisualButton(rawChild);
+      const btn = unwrapPopoverTriggerButton(rawChild);
       if (btn.closest('[data-bui-space-btn]') && !btn.dataset.buiSpaceBtn) continue;
 
-      const btnText = (btn.textContent ?? '').replace(/\s+/g, ' ').trim();
-      const cls = btn.className || '';
+      const btnText = getCleanButtonLabel(btn);
+      const cls = String(btn.className || '');
+      const isFollowed =
+        FOLLOWED_LABEL_RE.test(btnText) || /\b(h-unfollow|is-followed|followed)\b/.test(cls);
       const isPrimary =
-        (PRIMARY_BTN_LABEL_RE.test(btnText) ||
-          /h-follow|vui_button--primary|vui_button--pink|vui_button--blue/.test(String(cls))) &&
-        !/(已关注|互相关注|特别关注)/.test(btnText);
+        !isFollowed && (UNFOLLOWED_FOLLOW_RE.test(btnText) || /\bh-follow\b/.test(cls));
 
       if (isPrimary) {
         btn.dataset.buiSpaceBtn = 'primary';
-      } else if (btnText.length <= 16 || btn.querySelector('svg, i')) {
+        clearDescendantBtnTags(btn);
+      } else if (isFollowed || isSecondaryButtonLabel(btnText) || btnText.length <= 20 || btn.querySelector('svg, i')) {
         btn.dataset.buiSpaceBtn = 'secondary';
+        clearDescendantBtnTags(btn);
       }
     }
   }
@@ -374,18 +456,18 @@ ${S} [data-bui-space-hero="true"] input:focus {
 
 /* High-contrast secondary / ghost action buttons ("视角：我自己", 换肤图标, "发消息", "已关注", "更多 ...") */
 ${S} [data-bui-space-btn="secondary"],
-${S} a[href*="message.bilibili.com"],
-${S} .h-message,
-${S} .h-unfollow,
-${S} .h-f-btn:not(.h-follow):not([class*="charge"]),
-${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue),
-${S} [data-bui-space-hero="true"] [class*="message-btn"],
-${S} [data-bui-space-hero="true"] [class*="msg-btn"],
-${S} [data-bui-space-hero="true"] [class*="followed"],
-${S} [data-bui-space-hero="true"] [class*="more-btn"],
-${S} [data-bui-space-hero="true"] [class*="more_btn"],
-${S} [data-bui-space-hero="true"] button:not([class*="primary"]):not([class*="pink"]):not([class*="blue"]):not([class*="charge"]):not([class*="follow"]),
-${S} [class*="upinfo"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) {
+${S} a[href*="message.bilibili.com"]:not([data-bui-space-btn="primary"]),
+${S} .h-message:not([data-bui-space-btn="primary"]),
+${S} .h-unfollow:not([data-bui-space-btn="primary"]),
+${S} .h-f-btn:not(.h-follow):not([class*="charge"]):not([data-bui-space-btn="primary"]),
+${S} [data-bui-space-hero="true"] .vui_button:not([data-bui-space-btn="primary"]):not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue),
+${S} [data-bui-space-hero="true"] [class*="message-btn"]:not([data-bui-space-btn="primary"]),
+${S} [data-bui-space-hero="true"] [class*="msg-btn"]:not([data-bui-space-btn="primary"]),
+${S} [data-bui-space-hero="true"] [class*="followed"]:not([data-bui-space-btn="primary"]),
+${S} [data-bui-space-hero="true"] [class*="more-btn"]:not([data-bui-space-btn="primary"]),
+${S} [data-bui-space-hero="true"] [class*="more_btn"]:not([data-bui-space-btn="primary"]),
+${S} [data-bui-space-hero="true"] button:not([data-bui-space-btn="primary"]):not([class*="primary"]):not([class*="pink"]):not([class*="blue"]):not([class*="charge"]):not([class*="follow"]),
+${S} [class*="upinfo"] .vui_button:not([data-bui-space-btn="primary"]):not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) {
   background: var(--bui-glass-bg-elevated) !important;
   background-color: var(--bui-glass-bg-elevated) !important;
   background-image: none !important;
@@ -399,20 +481,31 @@ ${S} [class*="upinfo"] .vui_button:not(.vui_button--primary):not(.vui_button--pi
 }
 
 ${S} [data-bui-space-btn="secondary"] *,
-${S} a[href*="message.bilibili.com"] *,
-${S} .h-message *,
-${S} .h-unfollow *,
-${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) *,
-${S} [data-bui-space-hero="true"] [class*="message-btn"] *,
-${S} [data-bui-space-hero="true"] [class*="msg-btn"] *,
-${S} [data-bui-space-hero="true"] [class*="followed"] * {
+${S} a[href*="message.bilibili.com"]:not([data-bui-space-btn="primary"]) *,
+${S} .h-message:not([data-bui-space-btn="primary"]) *,
+${S} .h-unfollow:not([data-bui-space-btn="primary"]) *,
+${S} [data-bui-space-hero="true"] .vui_button:not([data-bui-space-btn="primary"]):not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) *,
+${S} [data-bui-space-hero="true"] [class*="message-btn"]:not([data-bui-space-btn="primary"]) *,
+${S} [data-bui-space-hero="true"] [class*="msg-btn"]:not([data-bui-space-btn="primary"]) *,
+${S} [data-bui-space-hero="true"] [class*="followed"]:not([data-bui-space-btn="primary"]) * {
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
   text-shadow: none !important;
 }
 
-/* Stroke-safe & fill-safe SVG overrides (preserves hollow outline T-shirt & chevron icons) */
+/* Prevent inner wrapper spans/divs from painting clashing boxes inside Space buttons */
+${S} [data-bui-space-btn="primary"] > div,
+${S} [data-bui-space-btn="primary"] > span,
+${S} [data-bui-space-btn="secondary"] > div,
+${S} [data-bui-space-btn="secondary"] > span {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Stroke-safe & fill-safe SVG overrides (preserves hollow outline T-shirt, plus & chevron icons) */
 ${S} [data-bui-space-btn="secondary"] svg,
+${S} [data-bui-space-btn="primary"] svg,
 ${S} a[href*="message.bilibili.com"] svg,
 ${S} [data-bui-space-hero="true"] [class*="more"] svg {
   color: currentColor !important;
@@ -422,6 +515,9 @@ ${S} [data-bui-space-hero="true"] [class*="more"] svg {
 ${S} [data-bui-space-btn="secondary"] svg [fill]:not([fill="none"]),
 ${S} [data-bui-space-btn="secondary"] svg:not([fill="none"]) path:not([fill="none"]):not([stroke]),
 ${S} [data-bui-space-btn="secondary"] svg:not([fill="none"]) circle:not([fill="none"]):not([stroke]),
+${S} [data-bui-space-btn="primary"] svg [fill]:not([fill="none"]),
+${S} [data-bui-space-btn="primary"] svg:not([fill="none"]) path:not([fill="none"]):not([stroke]),
+${S} [data-bui-space-btn="primary"] svg:not([fill="none"]) circle:not([fill="none"]):not([stroke]),
 ${S} a[href*="message.bilibili.com"] svg [fill]:not([fill="none"]),
 ${S} [data-bui-space-hero="true"] [class*="more"] svg [fill]:not([fill="none"]) {
   fill: currentColor !important;
@@ -431,19 +527,23 @@ ${S} [data-bui-space-btn="secondary"] svg [stroke]:not([stroke="none"]),
 ${S} [data-bui-space-btn="secondary"] svg[fill="none"] path:not([stroke="none"]),
 ${S} [data-bui-space-btn="secondary"] svg[fill="none"] polyline,
 ${S} [data-bui-space-btn="secondary"] svg[fill="none"] line,
+${S} [data-bui-space-btn="primary"] svg [stroke]:not([stroke="none"]),
+${S} [data-bui-space-btn="primary"] svg[fill="none"] path:not([stroke="none"]),
+${S} [data-bui-space-btn="primary"] svg[fill="none"] polyline,
+${S} [data-bui-space-btn="primary"] svg[fill="none"] line,
 ${S} a[href*="message.bilibili.com"] svg [stroke]:not([stroke="none"]) {
   stroke: currentColor !important;
 }
 
 ${S} [data-bui-space-btn="secondary"]:hover,
-${S} a[href*="message.bilibili.com"]:hover,
-${S} .h-message:hover,
-${S} .h-unfollow:hover,
-${S} .h-f-btn:not(.h-follow):not([class*="charge"]):hover,
-${S} [data-bui-space-hero="true"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue):hover,
-${S} [data-bui-space-hero="true"] [class*="message-btn"]:hover,
-${S} [data-bui-space-hero="true"] [class*="msg-btn"]:hover,
-${S} [data-bui-space-hero="true"] [class*="followed"]:hover {
+${S} a[href*="message.bilibili.com"]:not([data-bui-space-btn="primary"]):hover,
+${S} .h-message:not([data-bui-space-btn="primary"]):hover,
+${S} .h-unfollow:not([data-bui-space-btn="primary"]):hover,
+${S} .h-f-btn:not(.h-follow):not([class*="charge"]):not([data-bui-space-btn="primary"]):hover,
+${S} [data-bui-space-hero="true"] .vui_button:not([data-bui-space-btn="primary"]):not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue):hover,
+${S} [data-bui-space-hero="true"] [class*="message-btn"]:not([data-bui-space-btn="primary"]):hover,
+${S} [data-bui-space-hero="true"] [class*="msg-btn"]:not([data-bui-space-btn="primary"]):hover,
+${S} [data-bui-space-hero="true"] [class*="followed"]:not([data-bui-space-btn="primary"]):hover {
   background: var(--bui-accent-soft) !important;
   border-color: var(--bui-accent-border) !important;
   color: var(--bui-accent) !important;
@@ -452,12 +552,36 @@ ${S} [data-bui-space-hero="true"] [class*="followed"]:hover {
 
 /* Primary follow button synced with user's custom theme color */
 ${S} [data-bui-space-btn="primary"],
-${S} .h-follow,
-${S} [data-bui-space-hero="true"] .vui_button--primary,
-${S} [data-bui-space-hero="true"] .vui_button--pink,
-${S} [data-bui-space-hero="true"] .vui_button--blue {
+${S} [data-bui-space-hero="true"] [data-bui-space-btn="primary"],
+${S} .h-follow:not([data-bui-space-btn="secondary"]),
+${S} [data-bui-space-hero="true"] .vui_button--primary:not([data-bui-space-btn="secondary"]),
+${S} [data-bui-space-hero="true"] .vui_button--pink:not([data-bui-space-btn="secondary"]),
+${S} [data-bui-space-hero="true"] .vui_button--blue:not([data-bui-space-btn="secondary"]) {
   background: var(--bui-accent) !important;
-  border-color: var(--bui-accent) !important;
+  background-color: var(--bui-accent) !important;
+  background-image: none !important;
+  border: 1px solid var(--bui-accent) !important;
+  box-shadow: 0 3px 12px var(--bui-accent-glow) !important;
+  color: var(--bui-accent-fg) !important;
+  -webkit-text-fill-color: var(--bui-accent-fg) !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+${S} [data-bui-space-btn="primary"] *,
+${S} [data-bui-space-hero="true"] [data-bui-space-btn="primary"] * {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+  text-shadow: none !important;
+}
+
+${S} [data-bui-space-btn="primary"]:hover,
+${S} [data-bui-space-hero="true"] [data-bui-space-btn="primary"]:hover,
+${S} .h-follow:not([data-bui-space-btn="secondary"]):hover {
+  background: var(--bui-accent-hover) !important;
+  background-color: var(--bui-accent-hover) !important;
+  border-color: var(--bui-accent-hover) !important;
   color: var(--bui-accent-fg) !important;
   -webkit-text-fill-color: var(--bui-accent-fg) !important;
 }

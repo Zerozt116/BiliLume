@@ -179,7 +179,13 @@ export default defineContentScript({
 
     const domObserver = new MutationObserver(scheduleTag);
     if (document.body) {
-      domObserver.observe(document.body, { childList: true, subtree: true });
+      domObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['class'],
+      });
     }
 
     const ui = await createShadowRootUi(ctx, {
