@@ -141,11 +141,13 @@ describe('buildSearchStyleCss', () => {
     expect(css).toContain('[data-bui-search-hidden-header="true"]');
     expect(css).toContain(':not(.vui_tabs):not(.search-conditions):not(.conditions-order):not(.more-conditions)');
     expect(css).toContain('.search-layout .search-conditions');
-    expect(css).toContain('padding-left: 40px !important');
+    expect(css).toContain('max-width: 1480px !important');
     expect(css).toContain('padding: 10px 20px !important');
+    expect(css).toContain('.bili-video-card__skeleton.hide');
     expect(css).toContain('#i_cecream .bili-video-card');
     expect(css).toContain('.bili-video-card__wrap');
-    expect(css).toContain('padding: 12px !important');
+    expect(css).toContain('padding: 8px !important');
+    expect(css).toContain('padding: 9px 4px 4px !important');
     expect(css).toContain('.bili-video-card__info');
     expect(css).toContain('em.keyword');
     expect(css).toContain('color: var(--bui-accent) !important');

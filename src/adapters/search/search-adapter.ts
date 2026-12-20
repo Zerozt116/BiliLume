@@ -174,11 +174,11 @@ ${S} .search-content,
 ${S} .search-page-wrapper,
 ${S} .i_wrapper {
   width: 100% !important;
-  max-width: 1400px !important;
+  max-width: 1480px !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: 40px !important;
-  padding-right: 40px !important;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
   box-sizing: border-box !important;
 }
 
@@ -208,9 +208,9 @@ ${S} .search-page .i_wrapper:not(.vui_tabs):not(.search-conditions):not(.conditi
   ${S} .search-content,
   ${S} .search-page-wrapper,
   ${S} .i_wrapper {
-    max-width: 1620px !important;
-    padding-left: 48px !important;
-    padding-right: 48px !important;
+    max-width: 1740px !important;
+    padding-left: 20px !important;
+    padding-right: 20px !important;
   }
 
   ${S} .search-layout .search-header,
@@ -400,6 +400,11 @@ ${S} .video-list > * {
   padding: 0 !important;
 }
 
+${S} .bili-video-card__skeleton.hide,
+${S} .bili-video-card:has(.bili-video-card__wrap) .bili-video-card__skeleton {
+  display: none !important;
+}
+
 ${S} #i_cecream .bili-video-card,
 ${S} .search-layout .bili-video-card,
 ${S} .bili-video-card {
@@ -409,13 +414,16 @@ ${S} .bili-video-card {
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 12px !important;
+  padding: 8px !important;
   overflow: hidden !important;
+  min-height: 0 !important;
   height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
   box-sizing: border-box !important;
-  transition: transform 0.18s ease, border-color 0.18s ease !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease !important;
   content-visibility: auto;
-  contain-intrinsic-size: auto 256px;
+  contain-intrinsic-size: 0 268px;
 }
 
 ${S} #i_cecream .bili-video-card:hover,
@@ -438,15 +446,28 @@ ${S} .bili-video-card .__scale-wrap {
   right: auto !important;
   bottom: auto !important;
   width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
   border: none !important;
   box-shadow: none !important;
 }
 
 ${S} #i_cecream .bili-video-card .bili-video-card__info,
 ${S} .bili-video-card .bili-video-card__info {
-  padding: 10px 4px 2px !important;
+  padding: 9px 4px 4px !important;
   margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
   background: transparent !important;
+}
+
+${S} #i_cecream .bili-video-card .bili-video-card__info--right,
+${S} .bili-video-card .bili-video-card__info--right {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
 }
 
 ${S} .bili-video-card__image,
@@ -459,6 +480,10 @@ ${S} .bili-video-card__wrap .bili-video-card__image--wrap {
 ${S} .bili-video-card__info--tit,
 ${S} .bili-video-card__info--tit a {
   color: var(--bui-text-1) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.42 !important;
+  height: auto !important;
 }
 
 ${S} .bili-video-card__info--tit a:hover {
@@ -469,6 +494,11 @@ ${S} .bili-video-card__info--bottom,
 ${S} .bili-video-card__info--author,
 ${S} .bili-video-card__info--date {
   color: var(--bui-text-3) !important;
+  font-size: 12px !important;
+}
+
+${S} .bili-video-card__info--bottom {
+  margin-top: 7px !important;
 }
 
 /* Dark-mode safe OKLCH keyword highlighting */
