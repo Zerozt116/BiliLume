@@ -99,9 +99,10 @@ function parseDurationText(text: string | undefined): number {
     .split(':')
     .map((p) => parseInt(p, 10));
   if (parts.some((n) => Number.isNaN(n))) return 0;
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  return parts[0] || 0;
+  const [p0 = 0, p1 = 0, p2 = 0] = parts;
+  if (parts.length === 3) return p0 * 3600 + p1 * 60 + p2;
+  if (parts.length === 2) return p0 * 60 + p1;
+  return p0;
 }
 
 export function normalizeRecommendItems(items: unknown): HomeVideoCard[] {

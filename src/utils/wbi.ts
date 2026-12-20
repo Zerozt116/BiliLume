@@ -70,7 +70,10 @@ export function md5(input: string): string {
       const temp = D;
       D = C;
       C = B;
-      B = (B + rotl((A + F + MD5_K[i] + M[g]) >>> 0, MD5_SHIFTS[i])) >>> 0;
+      const k = MD5_K[i] ?? 0;
+      const m = M[g] ?? 0;
+      const s = MD5_SHIFTS[i] ?? 0;
+      B = (B + rotl((A + F + k + m) >>> 0, s)) >>> 0;
       A = temp;
     }
 

@@ -110,7 +110,7 @@ describe('createBgProxyHandler', () => {
     expect(rcmd.ok).toBe(true);
     if (rcmd.ok && 'cards' in rcmd.data) {
       expect(rcmd.data.cards).toHaveLength(1);
-      expect(rcmd.data.cards[0].bvid).toBe('BV1REC0001');
+      expect(rcmd.data.cards[0]?.bvid).toBe('BV1REC0001');
     }
 
     await handler({ type: 'bui:watchlater-preview' });

@@ -122,7 +122,7 @@ describe('feed normalizers', () => {
       },
     ]);
     expect(popular).toHaveLength(1);
-    expect(popular[0].badge).toBe('百万播放');
+    expect(popular[0]?.badge).toBe('百万播放');
 
     const bangumi = normalizeBangumiItems([
       {
