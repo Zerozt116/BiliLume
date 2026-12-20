@@ -98,5 +98,31 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('.vui_dialog');
     expect(css).toContain('.relation-modal');
     expect(css).toContain('.bili-modal');
+    expect(css).toContain('-webkit-text-fill-color: var(--bui-text-2) !important');
+    expect(css).toContain('#h-sign');
+  });
+
+  it('walks up past .bili-avatar to tag full hashed-class profile header container, never .bili-avatar itself', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="space-header__wrap">
+          <div class="avatar-col"><div class="bili-avatar"></div></div>
+          <div class="info-col">
+            <span class="nick">Tiu</span>
+            <input id="h-sign" value="我的签名" />
+            <div class="user-sign__text">签名内容</div>
+          </div>
+        </div>
+        <div class="nav-bar"><div class="vui_tabs"></div></div>
+        <main class="space-main"></main>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.querySelector('.bili-avatar')?.getAttribute('data-bui-space-hero')).toBeNull();
+    expect(
+      document.querySelector('.space-header__wrap')?.getAttribute('data-bui-space-hero'),
+    ).toBe('true');
   });
 });

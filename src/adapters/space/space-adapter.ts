@@ -31,10 +31,23 @@ export function tagSpaceDomStructure(doc: Document): void {
     }
   }
 
-  // 2. Profile Hero Card (new VUI .upinfo / legacy .h / structural fallback)
-  const hero =
-    root.querySelector<HTMLElement>('.upinfo, [class*="upinfo-wrapper"], .h') ??
-    root.querySelector<HTMLElement>('.bili-avatar')?.closest<HTMLElement>('header, section, div');
+  // 2. Profile Hero Card (new VUI .upinfo / legacy .h / structural ancestor walk from avatar)
+  let hero = root.querySelector<HTMLElement>(
+    '.upinfo, [class*="upinfo-wrapper"], [class*="header-upinfo"], .h',
+  );
+  if (!hero) {
+    const avatar = root.querySelector<HTMLElement>('.bili-avatar, .h-avatar');
+    let cur = avatar?.parentElement ?? null;
+    while (cur && cur !== root && cur !== doc.body && cur !== doc.documentElement) {
+      if (
+        cur.querySelector('.nav-bar, #navigator, .vui_tabs, .space-main, .bili-video-card')
+      ) {
+        break;
+      }
+      hero = cur;
+      cur = cur.parentElement;
+    }
+  }
   if (hero && hero.dataset.buiSpaceHero !== 'true') {
     hero.dataset.buiSpaceHero = 'true';
   }
@@ -129,6 +142,8 @@ ${S} [data-bui-space-banner="true"] {
   max-height: 112px !important;
   overflow: hidden !important;
   border-radius: 18px !important;
+  background-image: none !important;
+  background: transparent !important;
 }
 
 ${S} [data-bui-space-hero="true"] {
@@ -141,6 +156,7 @@ ${S} [data-bui-space-hero="true"] {
   height: auto !important;
   border-radius: 18px !important;
   background: var(--bui-glass-bg) !important;
+  background-image: none !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
   -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
   border: 1px solid var(--bui-glass-border) !important;
@@ -161,14 +177,55 @@ ${S} [data-bui-space-hero="true"] .upinfo-detail {
 }
 
 ${S} [data-bui-space-hero="true"] #h-name,
-${S} [data-bui-space-hero="true"] .nickname {
+${S} [data-bui-space-hero="true"] .nickname,
+${S} [data-bui-space-hero="true"] [class*="nick"],
+${S} [data-bui-space-hero="true"] [class*="uname"] {
   color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
   text-shadow: none !important;
 }
 
-${S} [data-bui-space-hero="true"] .h-sign,
-${S} [data-bui-space-hero="true"] .sign {
+/* Override Bilibili's hardcoded white banner-overlay text on personal bio / signature & editable inputs */
+${S} #h-sign,
+${S} .h-sign,
+${S} input#h-sign,
+${S} [data-bui-space-hero="true"] input,
+${S} [data-bui-space-hero="true"] textarea,
+${S} [data-bui-space-hero="true"] [class*="sign"],
+${S} [data-bui-space-hero="true"] [class*="sign"] *,
+${S} [data-bui-space-hero="true"] [class*="desc"],
+${S} [data-bui-space-hero="true"] [class*="desc"] *,
+${S} [data-bui-space-hero="true"] .pure-text,
+${S} [data-bui-space-hero="true"] [class*="bio"],
+${S} [data-bui-space-hero="true"] [class*="intro"],
+${S} [class*="upinfo"] [class*="sign"],
+${S} [class*="upinfo"] [class*="sign"] *,
+${S} [class*="upinfo"] [class*="desc"],
+${S} [class*="upinfo"] [class*="desc"] *,
+${S} [class*="header"] [class*="sign"],
+${S} [class*="header"] [class*="sign"] *,
+${S} [class*="header"] [class*="desc"],
+${S} [class*="header"] [class*="desc"] * {
   color: var(--bui-text-2) !important;
+  -webkit-text-fill-color: var(--bui-text-2) !important;
+  text-shadow: none !important;
+}
+
+${S} #h-sign::placeholder,
+${S} [data-bui-space-hero="true"] input::placeholder,
+${S} [data-bui-space-hero="true"] textarea::placeholder {
+  color: var(--bui-text-3) !important;
+  -webkit-text-fill-color: var(--bui-text-3) !important;
+  opacity: 1 !important;
+}
+
+${S} #h-sign:hover,
+${S} #h-sign:focus,
+${S} [data-bui-space-hero="true"] input:hover,
+${S} [data-bui-space-hero="true"] input:focus {
+  background: rgba(128, 128, 128, 0.1) !important;
+  border-color: var(--bui-accent-border) !important;
+  border-radius: 8px !important;
 }
 
 /* ===== 2. STICKY CAPSULE SPACE NAVBAR (OFFSET BELOW TOP CAPSULE) ===== */
