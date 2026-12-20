@@ -1,0 +1,360 @@
+export const SPACE_STYLE_ELEMENT_ID = 'bui-space-styles';
+
+const SPACE_TAG_ATTRS = [
+  'data-bui-space-banner',
+  'data-bui-space-hero',
+  'data-bui-space-navbar',
+  'data-bui-space-grid',
+] as const;
+
+export function extractBvidFromUrl(href: string): string | null {
+  if (!href) return null;
+  const match = href.match(/\/video\/(BV[0-9A-Za-z]+)/);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Non-invasively tags Bilibili Space DOM containers (both new VUI Space and legacy Space)
+ * with semantic data-bui-space-* attributes. Never moves, clones, or reparents Vue nodes.
+ */
+export function tagSpaceDomStructure(doc: Document): void {
+  const root = doc.getElementById('app') ?? doc.body;
+  if (!root) return;
+
+  // 1. Oversized top decorative banner
+  const bannerCandidates = root.querySelectorAll<HTMLElement>(
+    '.top-img, .header-banner, [class*="space-banner"], [class*="header-img"], .h-inner',
+  );
+  for (const el of bannerCandidates) {
+    if (el.dataset.buiSpaceBanner !== 'true') {
+      el.dataset.buiSpaceBanner = 'true';
+    }
+  }
+
+  // 2. Profile Hero Card (new VUI .upinfo / legacy .h / structural fallback)
+  const hero =
+    root.querySelector<HTMLElement>('.upinfo, [class*="upinfo-wrapper"], .h') ??
+    root.querySelector<HTMLElement>('.bili-avatar')?.closest<HTMLElement>('header, section, div');
+  if (hero && hero.dataset.buiSpaceHero !== 'true') {
+    hero.dataset.buiSpaceHero = 'true';
+  }
+
+  // 3. Space Navigation & Stats Bar (new .nav-bar / .vui_tabs / legacy #navigator)
+  const navbar =
+    root.querySelector<HTMLElement>('.nav-bar, #navigator, [class*="space-nav"]') ??
+    root.querySelector<HTMLElement>('.vui_tabs')?.closest<HTMLElement>('nav, header, div');
+  if (navbar && navbar.dataset.buiSpaceNavbar !== 'true') {
+    navbar.dataset.buiSpaceNavbar = 'true';
+  }
+
+  // 4. Video Grids (any parent container holding >= 2 .bili-video-card or .small-item cards)
+  const cardEls = root.querySelectorAll<HTMLElement>('.bili-video-card, .small-item');
+  const parentCounts = new Map<HTMLElement, number>();
+  for (const card of cardEls) {
+    const parent = card.parentElement;
+    if (!parent) continue;
+    parentCounts.set(parent, (parentCounts.get(parent) ?? 0) + 1);
+  }
+  for (const [parent, count] of parentCounts.entries()) {
+    if (count >= 2 && parent.dataset.buiSpaceGrid !== 'true') {
+      parent.dataset.buiSpaceGrid = 'true';
+    }
+  }
+}
+
+export function untagSpaceDomStructure(doc: Document): void {
+  doc.documentElement.removeAttribute('data-bui-space-native');
+  doc.getElementById(SPACE_STYLE_ELEMENT_ID)?.remove();
+
+  for (const attr of SPACE_TAG_ATTRS) {
+    doc.querySelectorAll(`[${attr}]`).forEach((el) => {
+      el.removeAttribute(attr);
+    });
+  }
+}
+
+/**
+ * Generates scoped CSS for space.bilibili.com compact frosted-glass layout,
+ * sticky 68px navbar offset, 4/5-column video grid, and dark-mode modal/popover fixes.
+ */
+export function buildSpaceStyleCss(): string {
+  const S = 'html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"])';
+
+  return `
+/* ===== GLOBAL SPACE CANVAS & WIDTH ALIGNMENT ===== */
+${S},
+${S} body {
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+}
+
+${S} #app,
+${S} .s-space,
+${S} .space-main,
+${S} .space-theme,
+${S} .wrapper {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} .space-main,
+${S} .wrapper,
+${S} #page-index,
+${S} #page-video,
+${S} #page-fav,
+${S} #page-series-index {
+  width: 100% !important;
+  max-width: 1480px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
+  box-sizing: border-box !important;
+}
+
+@media (min-width: 1720px) {
+  ${S} .space-main,
+  ${S} .wrapper,
+  ${S} [data-bui-space-hero="true"],
+  ${S} [data-bui-space-navbar="true"] {
+    max-width: 1740px !important;
+  }
+}
+
+/* ===== 1. COMPACT HORIZONTAL FROSTED PROFILE HERO CARD ===== */
+${S} [data-bui-space-banner="true"] {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: 112px !important;
+  overflow: hidden !important;
+  border-radius: 18px !important;
+}
+
+${S} [data-bui-space-hero="true"] {
+  position: relative !important;
+  width: calc(100% - 40px) !important;
+  max-width: 1440px !important;
+  margin: 12px auto 12px !important;
+  padding: 16px 22px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border-radius: 18px !important;
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  color: var(--bui-text-1) !important;
+  box-sizing: border-box !important;
+}
+
+${S} [data-bui-space-hero="true"] .h-gradient {
+  display: none !important;
+}
+
+${S} [data-bui-space-hero="true"] .h-user,
+${S} [data-bui-space-hero="true"] .upinfo-main,
+${S} [data-bui-space-hero="true"] .upinfo-detail {
+  position: static !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} [data-bui-space-hero="true"] #h-name,
+${S} [data-bui-space-hero="true"] .nickname {
+  color: var(--bui-text-1) !important;
+  text-shadow: none !important;
+}
+
+${S} [data-bui-space-hero="true"] .h-sign,
+${S} [data-bui-space-hero="true"] .sign {
+  color: var(--bui-text-2) !important;
+}
+
+/* ===== 2. STICKY CAPSULE SPACE NAVBAR (OFFSET BELOW TOP CAPSULE) ===== */
+${S} [data-bui-space-navbar="true"] {
+  position: sticky !important;
+  top: 68px !important;
+  z-index: 40 !important;
+  width: calc(100% - 40px) !important;
+  max-width: 1440px !important;
+  margin: 0 auto 16px !important;
+  padding: 6px 16px !important;
+  border-radius: 999px !important;
+  background: var(--bui-glass-bg-elevated) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  box-sizing: border-box !important;
+}
+
+${S} [data-bui-space-navbar="true"] .n-inner,
+${S} [data-bui-space-navbar="true"] .vui_tabs {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+${S} [data-bui-space-navbar="true"] a,
+${S} [data-bui-space-navbar="true"] .nav-tab__item,
+${S} [data-bui-space-navbar="true"] .vui_tabs--nav-item {
+  color: var(--bui-text-2) !important;
+}
+
+${S} [data-bui-space-navbar="true"] .active,
+${S} [data-bui-space-navbar="true"] .vui_tabs--nav-item-active {
+  color: var(--bui-accent) !important;
+}
+
+${S} [data-bui-space-navbar="true"] .n-cursor,
+${S} [data-bui-space-navbar="true"] .vui_tabs--nav-slider {
+  background-color: var(--bui-accent) !important;
+}
+
+/* ===== 3. FIRST-SCREEN 4/5-COLUMN FROSTED VIDEO GRID ===== */
+${S} [data-bui-space-grid="true"] {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 18px !important;
+  width: 100% !important;
+  padding: 4px 0 24px !important;
+}
+
+@media (min-width: 1720px) {
+  ${S} [data-bui-space-grid="true"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  ${S} [data-bui-space-grid="true"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 820px) {
+  ${S} [data-bui-space-grid="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+}
+
+${S} [data-bui-space-grid="true"] > .bili-video-card,
+${S} [data-bui-space-grid="true"] > .small-item {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 8px !important;
+  border-radius: 16px !important;
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  box-sizing: border-box !important;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 250px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease !important;
+}
+
+${S} [data-bui-space-grid="true"] > .bili-video-card:hover,
+${S} [data-bui-space-grid="true"] > .small-item:hover {
+  transform: translateY(-3px) !important;
+  border-color: var(--bui-accent-border) !important;
+}
+
+${S} .bili-video-card__cover,
+${S} .bili-video-card__image,
+${S} .small-item .cover {
+  border-radius: 11px !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+${S} .bili-video-card__title a,
+${S} .small-item .title {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .bili-video-card__title a:hover,
+${S} .small-item .title:hover {
+  color: var(--bui-accent) !important;
+}
+
+${S} .bili-video-card__subtitle,
+${S} .bili-video-card__stats,
+${S} .small-item .meta {
+  color: var(--bui-text-3) !important;
+}
+
+/* Space content panels & sidebars */
+${S} .col-1,
+${S} .col-2 .section,
+${S} .space-section,
+${S} .fav-sidenav,
+${S} .fav-main,
+${S} .bili-dyn-item {
+  background: var(--bui-glass-bg) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  color: var(--bui-text-1) !important;
+}
+
+/* ===== 4. DARK-MODE & FROSTED GLASS FIX FOR SECONDARY MODALS & POPOVERS ===== */
+html[data-bui-active="true"][data-bui-page="space"] .vui_dialog,
+html[data-bui-active="true"][data-bui-page="space"] .bili-modal,
+html[data-bui-active="true"][data-bui-page="space"] .relation-modal,
+html[data-bui-active="true"][data-bui-page="space"] .fav-dialog,
+html[data-bui-active="true"][data-bui-page="space"] .vui_popover,
+html[data-bui-active="true"][data-bui-page="space"] [role="dialog"] {
+  background: var(--bui-glass-bg-elevated) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 18px !important;
+  color: var(--bui-text-1) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+}
+
+html[data-bui-active="true"][data-bui-page="space"] .vui_dialog *,
+html[data-bui-active="true"][data-bui-page="space"] .bili-modal *,
+html[data-bui-active="true"][data-bui-page="space"] .relation-modal * {
+  border-color: var(--bui-divider);
+}
+
+/* Hover inline preview overlay injected on Space video cards */
+.bui-space-preview-video {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  z-index: 6 !important;
+  pointer-events: none !important;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.bui-space-preview-video.is-playing {
+  opacity: 1;
+}
+
+.bui-space-preview-bar {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  height: 3px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  z-index: 7 !important;
+  pointer-events: none !important;
+}
+
+.bui-space-preview-fill {
+  height: 100% !important;
+  width: 0%;
+  background: var(--bui-accent) !important;
+  transition: width 0.2s linear;
+}
+`.trim();
+}

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSpaceStyleCss,
+  extractBvidFromUrl,
+  SPACE_STYLE_ELEMENT_ID,
+  tagSpaceDomStructure,
+  untagSpaceDomStructure,
+} from '../src/adapters/space/space-adapter';
+
+describe('tagSpaceDomStructure', () => {
+  it('tags new VUI Space DOM hero, banner, navbar, and video grid without reparenting nodes', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="header-banner top-img"></div>
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="upinfo-detail">UP Name</div>
+        </div>
+        <div class="nav-bar">
+          <div class="vui_tabs"><span>投稿</span><span>合集</span></div>
+        </div>
+        <main class="space-main">
+          <div class="video-list">
+            <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1AAA111222">V1</a></div>
+            <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1BBB333444">V2</a></div>
+          </div>
+        </main>
+      </div>
+    `;
+
+    const upinfo = document.querySelector('.upinfo')!;
+    const originalParent = upinfo.parentElement;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.querySelector('.top-img')?.getAttribute('data-bui-space-banner')).toBe('true');
+    expect(upinfo.getAttribute('data-bui-space-hero')).toBe('true');
+    expect(upinfo.parentElement).toBe(originalParent);
+    expect(document.querySelector('.nav-bar')?.getAttribute('data-bui-space-navbar')).toBe('true');
+    expect(document.querySelector('.video-list')?.getAttribute('data-bui-space-grid')).toBe('true');
+  });
+
+  it('tags legacy Space DOM (.h, #navigator, .cube-list > .small-item) accurately', () => {
+    document.body.innerHTML = `
+      <div id="app" class="s-space">
+        <div class="h"><div class="h-inner"></div></div>
+        <div id="navigator"><div class="n-inner"></div></div>
+        <div id="page-video">
+          <ul class="cube-list">
+            <li class="small-item"><a class="cover" href="//www.bilibili.com/video/BV1LEG111222"></a></li>
+            <li class="small-item"><a class="cover" href="//www.bilibili.com/video/BV1LEG333444"></a></li>
+          </ul>
+        </div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.querySelector('.h')?.getAttribute('data-bui-space-hero')).toBe('true');
+    expect(document.querySelector('#navigator')?.getAttribute('data-bui-space-navbar')).toBe('true');
+    expect(document.querySelector('.cube-list')?.getAttribute('data-bui-space-grid')).toBe('true');
+  });
+
+  it('removes all space tags, native-peek flag, and injected style on untagSpaceDomStructure', () => {
+    document.documentElement.dataset.buiSpaceNative = 'true';
+    const style = document.createElement('style');
+    style.id = SPACE_STYLE_ELEMENT_ID;
+    document.head.appendChild(style);
+
+    untagSpaceDomStructure(document);
+
+    expect(document.documentElement.dataset.buiSpaceNative).toBeUndefined();
+    expect(document.getElementById(SPACE_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.querySelector('[data-bui-space-hero]')).toBeNull();
+    expect(document.querySelector('[data-bui-space-navbar]')).toBeNull();
+    expect(document.querySelector('[data-bui-space-grid]')).toBeNull();
+  });
+});
+
+describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
+  it('extracts BV IDs from space video card links and ignores non-video URLs', () => {
+    expect(extractBvidFromUrl('//www.bilibili.com/video/BV1xx411c7mD/?spm_id_from=333')).toBe(
+      'BV1xx411c7mD',
+    );
+    expect(extractBvidFromUrl('https://www.bilibili.com/video/BV19K4y1Z7aa')).toBe('BV19K4y1Z7aa');
+    expect(extractBvidFromUrl('https://space.bilibili.com/12345/favlist')).toBeNull();
+    expect(extractBvidFromUrl('')).toBeNull();
+  });
+
+  it('emits scoped compact layout, sticky 68px navbar, 4/5-col grid, and dark-mode modal styles', () => {
+    const css = buildSpaceStyleCss();
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"])',
+    );
+    expect(css).toContain('top: 68px !important');
+    expect(css).toContain('repeat(4, minmax(0, 1fr))');
+    expect(css).toContain('repeat(5, minmax(0, 1fr))');
+    expect(css).toContain('.vui_dialog');
+    expect(css).toContain('.relation-modal');
+    expect(css).toContain('.bili-modal');
+  });
+});

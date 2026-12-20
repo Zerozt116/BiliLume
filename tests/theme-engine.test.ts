@@ -119,5 +119,11 @@ describe('resolveSeedHex & buildHostThemeCss', () => {
     expect(css).toContain(
       'html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) #i_cecream',
     );
+    expect(css).toContain('--vui_bg1: var(--bui-glass-bg-elevated)');
+    expect(css).toContain('--bg1_float: var(--bui-glass-bg-elevated)');
+    expect(css).toContain('--graph_bg_regular: var(--bui-glass-bg)');
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"])',
+    );
   });
 });

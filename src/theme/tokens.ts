@@ -196,6 +196,14 @@ export function buildHostThemeCss(
   --bg1: var(--bui-bg-canvas);
   --bg2: var(--bui-glass-bg);
   --bg3: var(--bui-glass-bg-elevated);
+  --bg1_float: var(--bui-glass-bg-elevated);
+  --bg2_float: var(--bui-glass-bg);
+  --vui_bg1: var(--bui-glass-bg-elevated);
+  --vui_bg2: var(--bui-glass-bg);
+  --vui_bg3: var(--bui-bg-canvas);
+  --graph_bg_regular: var(--bui-glass-bg);
+  --graph_bg_thin: var(--bui-glass-bg);
+  --graph_bg_thick: var(--bui-glass-bg-elevated);
   --text1: var(--bui-text-1);
   --text2: var(--bui-text-2);
   --text3: var(--bui-text-3);
@@ -243,6 +251,11 @@ html[data-bui-active="true"] .mini-header {
 html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) #i_cecream,
 html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) .bili-feed4,
 html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) .palette-button-wrap {
+  display: none !important;
+}
+
+/* Zero-FOUC compact space banner clamp at document_start */
+html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"]) #navigator-fixed {
   display: none !important;
 }
 `.trim();
