@@ -10,7 +10,24 @@ const SPACE_TAG_ATTRS = [
 
 const SECONDARY_BTN_LABEL_RE =
   /^(视角|访客视角|视角切换|换肤|个性装扮|装扮|空间设置|发消息|已关注|互相关注|特别关注|更多)$/;
+const VIEW_MODE_LABEL_RE = /^(视角|访客视角)\s*[：:]\s*\S+/;
 const PRIMARY_BTN_LABEL_RE = /^(\+?\s*关注|充电|为TA充电)$/;
+const CONTENT_EXCLUDE_SELECTOR =
+  '.space-main, #page-index, #page-video, #page-fav, #page-series-index, [data-bui-space-navbar="true"], [data-bui-space-grid="true"], .bili-video-card, .bili-dyn-item, .nav-bar, #navigator';
+
+function isSecondaryButtonLabel(text: string): boolean {
+  if (!text || text.length > 16) return false;
+  return SECONDARY_BTN_LABEL_RE.test(text) || VIEW_MODE_LABEL_RE.test(text);
+}
+
+function countControlChildren(el: HTMLElement): number {
+  let count = 0;
+  for (const child of Array.from(el.children)) {
+    const tag = child.tagName.toUpperCase();
+    if (tag === 'DIV' || tag === 'BUTTON' || tag === 'A') count++;
+  }
+  return count;
+}
 
 function isUnsafeButtonContainer(el: HTMLElement, root: HTMLElement): boolean {
   if (el === root || el.id === 'app' || el.tagName === 'BODY' || el.tagName === 'HTML') return true;
@@ -46,58 +63,52 @@ function unwrapSingleVisualButton(el: HTMLElement): HTMLElement {
   return target;
 }
 
-function tagSpaceHeaderButtons(root: HTMLElement, hero: HTMLElement | null): void {
-  const headerScopes = new Set<HTMLElement>();
-  if (hero) headerScopes.add(hero);
-  if (
-    hero?.parentElement &&
-    hero.parentElement !== root &&
-    !hero.parentElement.querySelector('.space-main, .bili-video-card')
-  ) {
-    headerScopes.add(hero.parentElement);
-  }
-  root
-    .querySelectorAll<HTMLElement>('[data-bui-space-banner="true"], [class*="header"], .h')
-    .forEach((el) => {
-      if (!el.querySelector('.space-main, .bili-video-card')) {
-        headerScopes.add(el);
-      }
-    });
+function tagSpaceHeaderButtons(root: HTMLElement): void {
+  // 1. Label-based tagging across all Space top-header elements (excluding main content & navbar)
+  const nodes = root.querySelectorAll<HTMLElement>('button, a, div, span');
+  for (const node of nodes) {
+    if (isUnsafeButtonContainer(node, root)) continue;
+    if (node.closest(CONTENT_EXCLUDE_SELECTOR)) continue;
+    // Only evaluate elements without nested block/button children so toolbars are never tagged
+    if (node.querySelector('button, a, div')) continue;
 
-  // 1. Label-based tagging (catches 视角 / 换肤 / 发消息 / 已关注 regardless of hashed classes)
-  for (const scope of headerScopes) {
-    const nodes = scope.querySelectorAll<HTMLElement>('button, a, div, span');
-    for (const node of nodes) {
-      if (isUnsafeButtonContainer(node, root)) continue;
-      // Start from leaf-level controls/labels so outer toolbars like "视角换肤" are never tagged
-      if (node.querySelector('button, a, div')) continue;
-      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
-      if (!text || text.length > 10) continue;
-      if (!SECONDARY_BTN_LABEL_RE.test(text)) continue;
+    const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!isSecondaryButtonLabel(text)) continue;
 
-      let pill = node;
-      while (
-        pill.parentElement &&
-        !isUnsafeButtonContainer(pill.parentElement, root) &&
-        (pill.parentElement.textContent ?? '').replace(/\s+/g, ' ').trim() === text
+    let pill = node;
+    while (
+      pill.parentElement &&
+      !isUnsafeButtonContainer(pill.parentElement, root) &&
+      !pill.parentElement.closest(CONTENT_EXCLUDE_SELECTOR) &&
+      (pill.parentElement.textContent ?? '').replace(/\s+/g, ' ').trim() === text
+    ) {
+      const parent = pill.parentElement;
+      // Stop before multi-button toolbars (e.g. [视角：我自己 ∨] + icon-only [👕])
+      if (countControlChildren(parent) >= 2) break;
+      // Stop before 1-child popover wrappers once we already reached a div/button/a pill box
+      if (
+        parent.children.length === 1 &&
+        (pill.tagName === 'DIV' || pill.tagName === 'BUTTON' || pill.tagName === 'A')
       ) {
-        pill = pill.parentElement;
+        break;
       }
-      if (!pill.closest('[data-bui-space-btn]')) {
-        pill.dataset.buiSpaceBtn = 'secondary';
-      }
+      pill = parent;
+    }
+
+    if (!pill.closest('[data-bui-space-btn]')) {
+      pill.dataset.buiSpaceBtn = 'secondary';
     }
   }
 
-  // 2. Action-row sibling tagging (catches icon-only "..." 更多 button right after 发消息)
+  // 2. Action-row sibling tagging (catches icon-only T-shirt [👕] next to 视角：我自己 AND "..." next to 发消息)
   const anchorSeeds = new Set<HTMLElement>();
-  for (const scope of headerScopes) {
-    scope
-      .querySelectorAll<HTMLElement>(
-        'a[href*="message.bilibili.com"], [data-bui-space-btn="secondary"], .upinfo-btn-panel, .h-action',
-      )
-      .forEach((el) => anchorSeeds.add(el));
-  }
+  root
+    .querySelectorAll<HTMLElement>(
+      'a[href*="message.bilibili.com"], [data-bui-space-btn="secondary"], .upinfo-btn-panel, .h-action',
+    )
+    .forEach((el) => {
+      if (!el.closest(CONTENT_EXCLUDE_SELECTOR)) anchorSeeds.add(el);
+    });
 
   for (const seed of anchorSeeds) {
     let row: HTMLElement | null =
@@ -105,13 +116,13 @@ function tagSpaceHeaderButtons(root: HTMLElement, hero: HTMLElement | null): voi
         ? seed
         : seed.parentElement;
 
-    if (row && row.children.length === 1 && row.parentElement) {
+    while (row && row.children.length === 1 && !isUnsafeButtonContainer(row, root)) {
       row = row.parentElement;
     }
     if (!row || isUnsafeButtonContainer(row, root)) continue;
+    if (row.closest(CONTENT_EXCLUDE_SELECTOR)) continue;
     if (row.children.length < 2 || row.children.length > 6) continue;
 
-    // Only treat as UP action row if it contains follow/message/more controls
     const rowText = (row.textContent ?? '').replace(/\s+/g, ' ').trim();
     if (!/(关注|发消息|充电|视角|换肤)/.test(rowText)) continue;
 
@@ -130,7 +141,7 @@ function tagSpaceHeaderButtons(root: HTMLElement, hero: HTMLElement | null): voi
 
       if (isPrimary) {
         btn.dataset.buiSpaceBtn = 'primary';
-      } else if (btnText.length <= 10 || btn.querySelector('svg, i')) {
+      } else if (btnText.length <= 16 || btn.querySelector('svg, i')) {
         btn.dataset.buiSpaceBtn = 'secondary';
       }
     }
@@ -182,8 +193,8 @@ export function tagSpaceDomStructure(doc: Document): void {
     hero.dataset.buiSpaceHero = 'true';
   }
 
-  // 2b. Tag header utility & UP action buttons (视角 / 换肤 / 发消息 / 更多 ...)
-  tagSpaceHeaderButtons(root, hero);
+  // 2b. Tag header utility & UP action buttons (视角：我自己 / T-shirt 换肤 / 发消息 / 更多 ...)
+  tagSpaceHeaderButtons(root);
 
   // 3. Space Navigation & Stats Bar (new .nav-bar / .vui_tabs / legacy #navigator)
   const navbar =
@@ -361,7 +372,7 @@ ${S} [data-bui-space-hero="true"] input:focus {
   border-radius: 8px !important;
 }
 
-/* High-contrast secondary / ghost action buttons ("视角", "换肤", "发消息", "已关注", "更多 ...") */
+/* High-contrast secondary / ghost action buttons ("视角：我自己", 换肤图标, "发消息", "已关注", "更多 ...") */
 ${S} [data-bui-space-btn="secondary"],
 ${S} a[href*="message.bilibili.com"],
 ${S} .h-message,
@@ -375,10 +386,11 @@ ${S} [data-bui-space-hero="true"] [class*="more-btn"],
 ${S} [data-bui-space-hero="true"] [class*="more_btn"],
 ${S} [data-bui-space-hero="true"] button:not([class*="primary"]):not([class*="pink"]):not([class*="blue"]):not([class*="charge"]):not([class*="follow"]),
 ${S} [class*="upinfo"] .vui_button:not(.vui_button--primary):not(.vui_button--pink):not(.vui_button--blue) {
-  background: var(--bui-btn-secondary-bg) !important;
-  background-color: var(--bui-btn-secondary-bg) !important;
+  background: var(--bui-glass-bg-elevated) !important;
+  background-color: var(--bui-glass-bg-elevated) !important;
   background-image: none !important;
   border: 1px solid var(--bui-btn-secondary-border) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
   color: var(--bui-text-1) !important;
   -webkit-text-fill-color: var(--bui-text-1) !important;
   text-shadow: none !important;
@@ -399,7 +411,7 @@ ${S} [data-bui-space-hero="true"] [class*="followed"] * {
   text-shadow: none !important;
 }
 
-/* Override hardcoded white SVG fills/strokes inside 视角 / 换肤 / 发消息 / 更多(...) buttons */
+/* Stroke-safe & fill-safe SVG overrides (preserves hollow outline T-shirt & chevron icons) */
 ${S} [data-bui-space-btn="secondary"] svg,
 ${S} a[href*="message.bilibili.com"] svg,
 ${S} [data-bui-space-hero="true"] [class*="more"] svg {
@@ -408,14 +420,17 @@ ${S} [data-bui-space-hero="true"] [class*="more"] svg {
 }
 
 ${S} [data-bui-space-btn="secondary"] svg [fill]:not([fill="none"]),
-${S} [data-bui-space-btn="secondary"] svg path:not([fill="none"]):not([stroke]),
-${S} [data-bui-space-btn="secondary"] svg circle:not([fill="none"]):not([stroke]),
+${S} [data-bui-space-btn="secondary"] svg:not([fill="none"]) path:not([fill="none"]):not([stroke]),
+${S} [data-bui-space-btn="secondary"] svg:not([fill="none"]) circle:not([fill="none"]):not([stroke]),
 ${S} a[href*="message.bilibili.com"] svg [fill]:not([fill="none"]),
 ${S} [data-bui-space-hero="true"] [class*="more"] svg [fill]:not([fill="none"]) {
   fill: currentColor !important;
 }
 
 ${S} [data-bui-space-btn="secondary"] svg [stroke]:not([stroke="none"]),
+${S} [data-bui-space-btn="secondary"] svg[fill="none"] path:not([stroke="none"]),
+${S} [data-bui-space-btn="secondary"] svg[fill="none"] polyline,
+${S} [data-bui-space-btn="secondary"] svg[fill="none"] line,
 ${S} a[href*="message.bilibili.com"] svg [stroke]:not([stroke="none"]) {
   stroke: currentColor !important;
 }

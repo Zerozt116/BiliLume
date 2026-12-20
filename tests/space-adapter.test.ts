@@ -101,11 +101,73 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('-webkit-text-fill-color: var(--bui-text-2) !important');
     expect(css).toContain('#h-sign');
     expect(css).toContain('a[href*="message.bilibili.com"]');
-    expect(css).toContain('var(--bui-btn-secondary-bg)');
     expect(css).toContain('var(--bui-btn-secondary-border)');
     expect(css).toContain('[data-bui-space-btn="secondary"]');
     expect(css).toContain('fill: currentColor !important');
+    expect(css).toContain('svg[fill="none"]');
+    expect(css).toContain('var(--bui-glass-bg-elevated)');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
+  });
+
+  it('tags "视角：我自己" split-span button and adjacent icon-only T-shirt button inside popover wrappers outside [class*=header]', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="s-space-top">
+          <div class="ops-bar">
+            <div class="vui_popover">
+              <div class="view-select">
+                <span>视角：</span><span>我自己</span>
+                <svg fill="none"><path stroke="#fff"/></svg>
+              </div>
+            </div>
+            <div class="vui_popover">
+              <div class="skin-icon-btn">
+                <svg fill="none"><path stroke="#fff"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="upinfo-wrap">
+            <div class="upinfo"><div class="bili-avatar"></div></div>
+          </div>
+        </div>
+        <div class="nav-bar"></div>
+        <main class="space-main"></main>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.querySelector('.view-select')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
+    expect(document.querySelector('.skin-icon-btn')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
+    expect(document.querySelector('.ops-bar')?.getAttribute('data-bui-space-btn')).toBeNull();
+    expect(document.querySelector('.vui_popover')?.getAttribute('data-bui-space-btn')).toBeNull();
+
+    // Direct text node variant ("视角: 新访客")
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="s-space-top">
+          <div class="ops-bar">
+            <div class="view-select">视角: 新访客 <svg></svg></div>
+            <div class="skin-icon-btn"><svg></svg></div>
+          </div>
+          <div class="upinfo"><div class="bili-avatar"></div></div>
+        </div>
+        <div class="nav-bar"></div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(document.querySelector('.view-select')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
+    expect(document.querySelector('.skin-icon-btn')?.getAttribute('data-bui-space-btn')).toBe(
+      'secondary',
+    );
   });
 
   it('tags own-space 视角 / 换肤 banner pills and UP-space 发消息 + icon-only 更多(...) button', () => {
