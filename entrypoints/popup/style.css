@@ -43,18 +43,6 @@ body {
   font-size: 15px;
 }
 
-.popup-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  background: var(--bui-accent, #fb7299);
-  color: var(--bui-accent-fg, #ffffff);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-}
-
 .popup-card {
   border-radius: 14px;
   padding: 11px 12px;

@@ -245,7 +245,7 @@ function toggleVideoAutoWidescreen() {
     <div class="bui-drawer-head">
       <span class="bui-drawer-title">
         <BuiLogo :size="20" variant="badge" />
-        <span>BiliLume · 浮光 外观与主题色</span>
+        <span>BiliLume 外观与主题色</span>
       </span>
       <button type="button" class="bui-icon-btn" title="关闭" @click="emit('close')">
         <BuiIcon name="close" :size="16" />

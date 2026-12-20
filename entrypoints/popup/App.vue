@@ -102,16 +102,13 @@ function togglePage(id: PageId) {
     <div class="popup-head">
       <div class="popup-brand">
         <BuiLogo :size="26" variant="badge" />
-        <div class="popup-brand-title">
-          <span>BiliLume</span>
-          <span class="popup-brand-sub">浮光</span>
-        </div>
+        <span>BiliLume</span>
       </div>
       <button
         type="button"
         class="popup-toggle"
         :class="{ 'is-on': settings.enabled }"
-        title="全局启用 / 关闭 BiliLume（浮光）"
+        title="全局启用 / 关闭 BiliLume"
         @click="toggleMaster"
       />
     </div>

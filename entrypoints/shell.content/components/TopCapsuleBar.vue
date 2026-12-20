@@ -276,7 +276,7 @@ onBeforeUnmount(() => {
     <header class="bui-topbar" aria-label="BiliLume 全局导航">
       <!-- Left Frosted Capsule: Primary Navigation -->
       <nav class="bui-glass-capsule" aria-label="主导航">
-        <a class="bui-brand" href="https://www.bilibili.com/" title="BiliLume · 浮光 首页">
+        <a class="bui-brand" href="https://www.bilibili.com/" title="BiliLume 首页">
           <BuiLogo :size="24" variant="badge" />
         </a>
         <a

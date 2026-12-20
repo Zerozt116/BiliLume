@@ -1,9 +1,9 @@
 {
-  "name": "biliglass",
+  "name": "bililume",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "浮光毛玻璃 + 三段式顶部胶囊 + 自定义主题色 Bilibili 界面美化浏览器扩展",
+  "description": "BiliLume — 浮光毛玻璃 + 三段式顶部胶囊 + OKLCH 自定义主题色 Bilibili 界面美化浏览器扩展",
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
