@@ -19,6 +19,17 @@ const ALL_ICONS: BuiIconName[] = [
   'chevron-right',
   'upload',
   'trash',
+  'refresh',
+  'filter',
+  'eye-off',
+  'play',
+  'danmaku',
+  'check',
+  'flame',
+  'sparkles',
+  'users',
+  'film',
+  'layout',
 ];
 
 describe('BuiIcon', () => {

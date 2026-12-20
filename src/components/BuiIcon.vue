@@ -15,7 +15,18 @@ export type BuiIconName =
   | 'close'
   | 'chevron-right'
   | 'upload'
-  | 'trash';
+  | 'trash'
+  | 'refresh'
+  | 'filter'
+  | 'eye-off'
+  | 'play'
+  | 'danmaku'
+  | 'check'
+  | 'flame'
+  | 'sparkles'
+  | 'users'
+  | 'film'
+  | 'layout';
 </script>
 
 <script setup lang="ts">
@@ -136,6 +147,70 @@ withDefaults(
       <polyline points="3 6 5 6 21 6" />
       <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
       <path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6" />
+    </template>
+
+    <template v-else-if="name === 'refresh'">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <polyline points="21 3 21 9 15 9" />
+    </template>
+
+    <template v-else-if="name === 'filter'">
+      <path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z" />
+    </template>
+
+    <template v-else-if="name === 'eye-off'">
+      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+      <path d="M9.9 4.2A10.4 10.4 0 0 1 12 4c5 0 9.2 3.1 10.5 8a10.9 10.9 0 0 1-3 4.8" />
+      <path d="M6.6 6.6A10.9 10.9 0 0 0 1.5 12c1.3 4.9 5.5 8 10.5 8a10.5 10.5 0 0 0 4.8-1.2" />
+      <line x1="3" y1="3" x2="21" y2="21" />
+    </template>
+
+    <template v-else-if="name === 'play'">
+      <path d="M7 5.5 19 12 7 18.5V5.5Z" />
+    </template>
+
+    <template v-else-if="name === 'danmaku'">
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <line x1="7" y1="10" x2="13" y2="10" />
+      <line x1="11" y1="14" x2="17" y2="14" />
+    </template>
+
+    <template v-else-if="name === 'check'">
+      <polyline points="20 6 9 17 4 12" />
+    </template>
+
+    <template v-else-if="name === 'flame'">
+      <path
+        d="M12 2.5c2 3.2 5.5 5.4 5.5 10a5.5 5.5 0 1 1-11 0c0-2.1.8-4 2.1-5.6.3 1.4 1.1 2.2 2 2.5-.3-2.5.4-4.8 1.4-6.9Z"
+      />
+    </template>
+
+    <template v-else-if="name === 'sparkles'">
+      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" />
+      <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+    </template>
+
+    <template v-else-if="name === 'users'">
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M2.5 19.5a6.5 6.5 0 0 1 13 0" />
+      <circle cx="17" cy="9.5" r="2.5" />
+      <path d="M16.5 19.5h5a4.5 4.5 0 0 0-4.5-4.5" />
+    </template>
+
+    <template v-else-if="name === 'film'">
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <line x1="7.5" y1="4" x2="7.5" y2="20" />
+      <line x1="16.5" y1="4" x2="16.5" y2="20" />
+      <line x1="3" y1="9" x2="7.5" y2="9" />
+      <line x1="3" y1="15" x2="7.5" y2="15" />
+      <line x1="16.5" y1="9" x2="21" y2="9" />
+      <line x1="16.5" y1="15" x2="21" y2="15" />
+    </template>
+
+    <template v-else-if="name === 'layout'">
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <line x1="3" y1="9.5" x2="21" y2="9.5" />
+      <line x1="9.5" y1="9.5" x2="9.5" y2="20" />
     </template>
   </svg>
 </template>
