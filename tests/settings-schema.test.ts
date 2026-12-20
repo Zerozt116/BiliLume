@@ -45,6 +45,10 @@ describe('mergeSettings', () => {
     expect(merged.theme.wallpaper.dimOpacity).toBe(0.85);
     expect(merged.pageToggles.space).toBe(true);
     expect(merged.navigation.openVideoInNewTab).toBe(true);
+    expect(DEFAULT_SETTINGS.features.homeHoverPreview).toBe(true);
+    expect(mergeSettings({ features: { homeHoverPreview: false } }).features.homeHoverPreview).toBe(
+      false,
+    );
   });
 
   it('falls back invalid customAccentHex and deduplicates/caps savedCustomColors at 6', () => {

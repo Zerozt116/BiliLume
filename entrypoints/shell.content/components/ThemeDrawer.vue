@@ -196,6 +196,12 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
     d.navigation[key] = !d.navigation[key];
   });
 }
+
+function toggleHomeHoverPreview() {
+  void updateSettings((d) => {
+    d.features.homeHoverPreview = !d.features.homeHoverPreview;
+  });
+}
 </script>
 
 <template>
@@ -429,6 +435,15 @@ function toggleNavFlag(key: 'openVideoInNewTab' | 'autoHideOnScroll') {
             class="bui-toggle"
             :class="{ 'is-on': settings.navigation.autoHideOnScroll }"
             @click="toggleNavFlag('autoHideOnScroll')"
+          />
+        </div>
+        <div class="bui-row-switch">
+          <span>首页视频悬停自动预览播放</span>
+          <button
+            type="button"
+            class="bui-toggle"
+            :class="{ 'is-on': settings.features.homeHoverPreview }"
+            @click="toggleHomeHoverPreview"
           />
         </div>
 

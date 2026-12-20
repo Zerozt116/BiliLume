@@ -30,6 +30,8 @@ const ALL_ICONS: BuiIconName[] = [
   'users',
   'film',
   'layout',
+  'volume-2',
+  'volume-x',
 ];
 
 describe('BuiIcon', () => {

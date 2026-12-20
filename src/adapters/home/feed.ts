@@ -5,6 +5,7 @@ export type HomeTabId = 'recommend' | 'following' | 'popular' | 'bangumi';
 export interface HomeVideoCard {
   id: string;
   bvid: string;
+  cid: number;
   kind: 'video' | 'bangumi';
   title: string;
   cover: string;
@@ -127,6 +128,7 @@ export function normalizeRecommendItems(items: unknown): HomeVideoCard[] {
     out.push({
       id: bvid,
       bvid,
+      cid: typeof item.cid === 'number' ? item.cid : 0,
       kind: 'video',
       title: typeof item.title === 'string' ? item.title : '',
       cover: optimizeBiliCover(coverRaw),
@@ -175,6 +177,7 @@ export function normalizeFollowingItems(data: unknown): HomeFeedPayload {
     cards.push({
       id: bvid,
       bvid,
+      cid: typeof archive.cid === 'number' ? archive.cid : 0,
       kind: 'video',
       title: typeof archive.title === 'string' ? archive.title : '',
       cover: optimizeBiliCover(typeof archive.cover === 'string' ? archive.cover : ''),
@@ -228,6 +231,7 @@ export function normalizeBangumiItems(items: unknown): HomeVideoCard[] {
     out.push({
       id: `ss${seasonId}`,
       bvid: '',
+      cid: 0,
       kind: 'bangumi',
       title,
       cover: optimizeBiliCover(typeof item.cover === 'string' ? item.cover : ''),

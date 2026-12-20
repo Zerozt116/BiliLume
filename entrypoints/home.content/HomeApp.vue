@@ -50,6 +50,7 @@ const filterOpen = ref(false);
 const nativePeek = ref(false);
 const dismissedBvids = ref<string[]>([]);
 const watchLaterAdded = ref<Set<string>>(new Set());
+const activePreviewBvid = ref('');
 
 interface ToastState {
   message: string;
@@ -428,6 +429,10 @@ onBeforeUnmount(() => {
             :card="card"
             :open-in-new-tab="settings.navigation.openVideoInNewTab"
             :in-watch-later="Boolean(card.bvid && watchLaterAdded.has(card.bvid))"
+            :hover-preview-enabled="settings.features.homeHoverPreview"
+            :is-preview-active="Boolean(card.bvid && activePreviewBvid === card.bvid)"
+            @preview-start="activePreviewBvid = $event"
+            @preview-stop="if (activePreviewBvid === $event) activePreviewBvid = '';"
             @toggle-watch-later="handleToggleWatchLater"
             @dismiss="handleDismiss"
           />

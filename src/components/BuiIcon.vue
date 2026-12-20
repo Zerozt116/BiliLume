@@ -26,7 +26,9 @@ export type BuiIconName =
   | 'sparkles'
   | 'users'
   | 'film'
-  | 'layout';
+  | 'layout'
+  | 'volume-2'
+  | 'volume-x';
 </script>
 
 <script setup lang="ts">
@@ -211,6 +213,18 @@ withDefaults(
       <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <line x1="3" y1="9.5" x2="21" y2="9.5" />
       <line x1="9.5" y1="9.5" x2="9.5" y2="20" />
+    </template>
+
+    <template v-else-if="name === 'volume-2'">
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+    </template>
+
+    <template v-else-if="name === 'volume-x'">
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <line x1="21" y1="9" x2="15" y2="15" />
+      <line x1="15" y1="9" x2="21" y2="15" />
     </template>
   </svg>
 </template>

@@ -38,6 +38,7 @@ describe('feed normalizers', () => {
       {
         id: 101,
         bvid: 'BV1GOOD0001',
+        cid: 556677,
         goto: 'av',
         title: 'Clean UI Design',
         pic: 'http://i0.hdslb.com/bfs/archive/1.jpg',
@@ -55,6 +56,7 @@ describe('feed normalizers', () => {
     expect(cards[0]).toMatchObject({
       id: 'BV1GOOD0001',
       bvid: 'BV1GOOD0001',
+      cid: 556677,
       kind: 'video',
       title: 'Clean UI Design',
       durationSec: 605,
@@ -152,6 +154,7 @@ describe('filterHomeCards & LRU dismissed BVIDs', () => {
     {
       id: 'BV1A',
       bvid: 'BV1A',
+      cid: 111,
       kind: 'video',
       title: 'TypeScript Architecture Guide',
       cover: '',
@@ -169,6 +172,7 @@ describe('filterHomeCards & LRU dismissed BVIDs', () => {
     {
       id: 'BV1B',
       bvid: 'BV1B',
+      cid: 222,
       kind: 'video',
       title: 'Clickbait Title Here',
       cover: '',
@@ -186,6 +190,7 @@ describe('filterHomeCards & LRU dismissed BVIDs', () => {
     {
       id: 'BV1C',
       bvid: 'BV1C',
+      cid: 333,
       kind: 'video',
       title: 'Dismissed Video',
       cover: '',

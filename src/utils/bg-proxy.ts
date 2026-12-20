@@ -14,7 +14,13 @@ export type BgProxyRequest =
   | { type: 'bui:watchlater-preview' }
   | { type: 'bui:nav-profile' }
   | { type: 'bui:home-feed'; tab: HomeTabId; page?: number; offset?: string }
-  | { type: 'bui:watchlater-toggle'; bvid: string; add: boolean; csrf: string };
+  | { type: 'bui:watchlater-toggle'; bvid: string; add: boolean; csrf: string }
+  | { type: 'bui:video-preview'; bvid: string; cid?: number };
+
+export interface VideoPreviewData {
+  url: string;
+  backupUrls: string[];
+}
 
 export interface UnreadCountData {
   reply: number;
@@ -55,6 +61,7 @@ export type BgProxyResponse =
         | WatchLaterPreviewData
         | NavProfileData
         | HomeFeedPayload
+        | VideoPreviewData
         | { added: boolean };
     }
   | { ok: false; error: string };
@@ -346,6 +353,118 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         } catch (err) {
           return { ok: false, error: err instanceof Error ? err.message : String(err) };
         }
+      }
+
+      case 'bui:video-preview': {
+        const bvid = (req.bvid ?? '').trim();
+        if (!bvid) return { ok: false, error: 'Missing bvid' };
+
+        return cached(`preview:${bvid}`, 1_800_000, async () => {
+          let cid = typeof req.cid === 'number' && req.cid > 0 ? req.cid : 0;
+          if (!cid) {
+            const plRes = await fetchImpl(
+              `https://api.bilibili.com/x/player/pagelist?bvid=${encodeURIComponent(bvid)}`,
+              { credentials: 'include' },
+            );
+            if (plRes.ok) {
+              const plJson = (await plRes.json()) as {
+                code: number;
+                data?: Array<{ cid?: number }>;
+              };
+              cid = plJson.data?.[0]?.cid ?? 0;
+            }
+          }
+          if (!cid) return { ok: false, error: 'Unable to resolve video cid' };
+
+          const keys = await getWbiKeys();
+          const sign = (params: Record<string, string | number>) =>
+            keys
+              ? signWbiParams(params, keys.imgKey, keys.subKey, Math.floor(now() / 1000))
+              : new URLSearchParams(
+                  Object.entries(params).map(([k, v]) => [k, String(v)]),
+                ).toString();
+
+          // 1. Prefer HTML5 single-file progressive MP4 (fast start + includes audio)
+          const mp4Qs = sign({
+            bvid,
+            cid,
+            qn: 32,
+            fnval: 1,
+            fnver: 0,
+            fourk: 0,
+            platform: 'html5',
+            high_quality: 0,
+          });
+          const mp4Res = await fetchImpl(
+            `https://api.bilibili.com/x/player/wbi/playurl?${mp4Qs}`,
+            { credentials: 'include' },
+          );
+          if (mp4Res.ok) {
+            const mp4Json = (await mp4Res.json()) as {
+              code: number;
+              data?: { durl?: Array<{ url?: string; backup_url?: string[] | null }> };
+            };
+            const first = mp4Json.data?.durl?.[0];
+            if (mp4Json.code === 0 && first?.url) {
+              return {
+                ok: true,
+                data: {
+                  url: normalizeImageUrl(first.url),
+                  backupUrls: (first.backup_url ?? [])
+                    .filter((u): u is string => typeof u === 'string' && u.length > 0)
+                    .map(normalizeImageUrl),
+                },
+              };
+            }
+          }
+
+          // 2. Fallback to DASH H.264 (AVC1) fMP4 video-only stream
+          const dashQs = sign({
+            bvid,
+            cid,
+            qn: 32,
+            fnval: 16,
+            fnver: 0,
+            fourk: 0,
+          });
+          const dashRes = await fetchImpl(
+            `https://api.bilibili.com/x/player/wbi/playurl?${dashQs}`,
+            { credentials: 'include' },
+          );
+          if (!dashRes.ok) return { ok: false, error: `HTTP ${dashRes.status}` };
+          const dashJson = (await dashRes.json()) as {
+            code: number;
+            data?: {
+              dash?: {
+                video?: Array<{
+                  codecid?: number;
+                  bandwidth?: number;
+                  baseUrl?: string;
+                  base_url?: string;
+                  backupUrl?: string[] | null;
+                  backup_url?: string[] | null;
+                }>;
+              };
+            };
+          };
+          const videos = dashJson.data?.dash?.video ?? [];
+          const avcList = videos.filter((v) => v.codecid === 7);
+          const pool = avcList.length > 0 ? avcList : videos;
+          pool.sort((a, b) => (a.bandwidth ?? 0) - (b.bandwidth ?? 0));
+          const chosen = pool[0];
+          const chosenUrl = chosen?.baseUrl || chosen?.base_url || '';
+          if (!chosenUrl) return { ok: false, error: 'No playable preview stream' };
+          const backups = chosen?.backupUrl ?? chosen?.backup_url ?? [];
+          return {
+            ok: true,
+            data: {
+              url: normalizeImageUrl(chosenUrl),
+              backupUrls: backups
+                .filter((u): u is string => typeof u === 'string' && u.length > 0)
+                .map(normalizeImageUrl),
+            },
+          };
+        });
       }
     }
   };

@@ -32,6 +32,7 @@ export interface BiliUiSettings {
   pageToggles: Record<PageId, boolean>;
   features: {
     videoAutoWidescreen: boolean;
+    homeHoverPreview: boolean;
     homeFilters: {
       minViews: number;
       minDurationSec: number;
@@ -83,6 +84,7 @@ export const DEFAULT_SETTINGS: BiliUiSettings = {
   },
   features: {
     videoAutoWidescreen: false,
+    homeHoverPreview: true,
     homeFilters: {
       minViews: 0,
       minDurationSec: 0,
@@ -268,6 +270,10 @@ export function mergeSettings(partial: unknown): BiliUiSettings {
         typeof rawFeatures.videoAutoWidescreen === 'boolean'
           ? rawFeatures.videoAutoWidescreen
           : DEFAULT_SETTINGS.features.videoAutoWidescreen,
+      homeHoverPreview:
+        typeof rawFeatures.homeHoverPreview === 'boolean'
+          ? rawFeatures.homeHoverPreview
+          : DEFAULT_SETTINGS.features.homeHoverPreview,
       homeFilters: {
         minViews: clamp(
           typeof rawHomeFilters.minViews === 'number' ? rawHomeFilters.minViews : 0,

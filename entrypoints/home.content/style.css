@@ -307,6 +307,54 @@
   transform: scale(1.03);
 }
 
+.bui-preview-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  background: transparent;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.bui-preview-video.is-playing {
+  opacity: 1;
+}
+
+.bui-preview-loading {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: var(--bui-accent);
+  animation: bui-spin 0.7s linear infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.bui-preview-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.bui-preview-progress-fill {
+  height: 100%;
+  background: var(--bui-accent);
+  transition: width 0.2s linear;
+}
+
 .bui-cover-scrim {
   position: absolute;
   left: 0;
