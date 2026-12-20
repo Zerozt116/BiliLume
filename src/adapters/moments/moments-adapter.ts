@@ -195,34 +195,56 @@ ${S} .bili-dyn-list-tabs {
   position: sticky !important;
   top: 68px !important;
   z-index: 30 !important;
+  height: auto !important;
+  min-height: 0 !important;
   background: var(--bui-glass-bg-elevated) !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
   -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
   border: 1px solid var(--bui-glass-border) !important;
-  border-radius: 999px !important;
+  border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 4px 10px !important;
+  padding: 7px 14px !important;
   margin-bottom: 14px !important;
+  box-sizing: border-box !important;
+}
+
+${S} .bili-dyn-list-tabs__list {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: auto !important;
+  padding: 0 !important;
 }
 
 ${S} .bili-dyn-list-tabs__item {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  padding: 0 14px !important;
+  margin: 0 !important;
+  font-size: 13px !important;
   color: var(--bui-text-2) !important;
+  border: 1px solid transparent !important;
   border-radius: 999px !important;
-  transition: color 0.15s ease, background 0.15s ease !important;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease !important;
 }
 
 ${S} .bili-dyn-list-tabs__item:hover {
+  background: var(--bui-btn-secondary-bg) !important;
   color: var(--bui-text-1) !important;
 }
 
 ${S} .bili-dyn-list-tabs__item.active {
   color: var(--bui-accent) !important;
   background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
   font-weight: 600 !important;
 }
 
 ${S} .bili-dyn-list-tabs__ind {
-  background-color: var(--bui-accent) !important;
+  display: none !important;
 }
 
 /* ===== 4. CENTERED FROSTED DYNAMIC CARDS (SINGLE-LAYER BLUR, 120HZ) ===== */
