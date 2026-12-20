@@ -400,6 +400,8 @@ ${S} .video-list > * {
   padding: 0 !important;
 }
 
+${S} #i_cecream .bili-video-card,
+${S} .search-layout .bili-video-card,
 ${S} .bili-video-card {
   background: var(--bui-glass-bg) !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
@@ -407,7 +409,8 @@ ${S} .bili-video-card {
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 10px !important;
+  padding: 12px !important;
+  overflow: hidden !important;
   height: 100% !important;
   box-sizing: border-box !important;
   transition: transform 0.18s ease, border-color 0.18s ease !important;
@@ -415,9 +418,35 @@ ${S} .bili-video-card {
   contain-intrinsic-size: auto 256px;
 }
 
+${S} #i_cecream .bili-video-card:hover,
+${S} .search-layout .bili-video-card:hover,
 ${S} .bili-video-card:hover {
   transform: translateY(-3px) !important;
   border-color: var(--bui-accent-border) !important;
+}
+
+${S} #i_cecream .bili-video-card .bili-video-card__wrap,
+${S} .bili-video-card .bili-video-card__wrap,
+${S} .bili-video-card .__scale-wrap {
+  background: transparent !important;
+  background-color: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+${S} #i_cecream .bili-video-card .bili-video-card__info,
+${S} .bili-video-card .bili-video-card__info {
+  padding: 10px 4px 2px !important;
+  margin: 0 !important;
+  background: transparent !important;
 }
 
 ${S} .bili-video-card__image,
@@ -450,6 +479,9 @@ ${S} em.keyword {
 }
 
 /* Non-video cards (Bangumi/Media, Users, Live) */
+${S} #i_cecream .media-card,
+${S} #i_cecream .b-user-info-card,
+${S} #i_cecream .bili-live-card,
 ${S} .media-card,
 ${S} .b-user-info-card,
 ${S} .bili-live-card {
@@ -459,7 +491,8 @@ ${S} .bili-live-card {
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 14px !important;
+  padding: 16px !important;
+  box-sizing: border-box !important;
   color: var(--bui-text-1) !important;
 }
 
