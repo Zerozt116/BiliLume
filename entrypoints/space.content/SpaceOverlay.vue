@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
   buildSpaceStyleCss,
+  removeSpaceInjectedDates,
   SPACE_STYLE_ELEMENT_ID,
   tagSpaceDomStructure,
   untagSpaceDomStructure,
@@ -42,6 +43,7 @@ function toggleNativePeek() {
   if (nativePeek.value) {
     document.documentElement.dataset.buiSpaceNative = 'true';
     document.documentElement.dataset.buiNativePeek = 'true';
+    removeSpaceInjectedDates(document);
   } else {
     document.documentElement.removeAttribute('data-bui-space-native');
     document.documentElement.removeAttribute('data-bui-native-peek');

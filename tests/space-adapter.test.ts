@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applySpaceCardInjectedDate,
   buildSpaceStyleCss,
   extractBvidFromUrl,
+  extractExistingCardDateText,
+  findSpaceMasterpieceCards,
+  formatSpaceCardDate,
+  lookupSamePageDateByBvid,
+  removeSpaceInjectedDates,
+  SPACE_INJECTED_DATE_ATTR,
   SPACE_STYLE_ELEMENT_ID,
   tagSpaceDomStructure,
   untagSpaceDomStructure,
@@ -113,6 +120,9 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain(':is(div, span, button, a)');
     expect(css).toContain('.vui_popover-content');
     expect(css).toContain('[data-bui-space-banner="true"] > :is(img, picture, video, canvas)');
+    expect(css).toContain('.bili-video-card__wrap');
+    expect(css).toContain('height: auto !important');
+    expect(css).toContain('.bui-space-card-date');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
   });
 
@@ -418,5 +428,94 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     tagSpaceDomStructure(document);
     expect(document.getElementById('single-grid')?.getAttribute('data-bui-space-grid')).toBe('true');
     expect(document.getElementById('wrapped-grid')?.getAttribute('data-bui-space-grid')).toBe('true');
+  });
+
+  it('detects Representative Works ("代表作") cards missing dates, reuses same-page dates or injects formatted dates, and cleans up on untag', () => {
+    const nowMs = new Date(2026, 11, 20, 12, 0, 0).getTime();
+    expect(formatSpaceCardDate(Math.floor((nowMs - 30_000) / 1000), nowMs)).toBe('刚刚');
+    expect(formatSpaceCardDate(Math.floor((nowMs - 2 * 3600_000) / 1000), nowMs)).toBe('2小时前');
+    expect(
+      formatSpaceCardDate(Math.floor(new Date(2026, 4, 3, 10, 0, 0).getTime() / 1000), nowMs),
+    ).toBe('05-03');
+    expect(
+      formatSpaceCardDate(Math.floor(new Date(2024, 9, 15, 10, 0, 0).getTime() / 1000), nowMs),
+    ).toBe('2024-10-15');
+
+    document.body.innerHTML = `
+      <div id="app">
+        <main class="space-main">
+          <section class="hashed-sec-1">
+            <div class="sec-head"><span>代表作</span></div>
+            <div class="sec-list">
+              <div class="bili-video-card" id="rep-missing-same-page">
+                <div class="bili-video-card__wrap">
+                  <div class="bili-video-card__cover"><a href="//www.bilibili.com/video/BV1REP001"></a></div>
+                  <div class="bili-video-card__details">
+                    <h3 class="bili-video-card__title"><a href="//www.bilibili.com/video/BV1REP001">代表作 1</a></h3>
+                  </div>
+                </div>
+              </div>
+              <div class="bili-video-card" id="rep-missing-api">
+                <div class="bili-video-card__wrap">
+                  <div class="bili-video-card__cover"><a href="//www.bilibili.com/video/BV1REP002"></a></div>
+                  <div class="bili-video-card__details">
+                    <h3 class="bili-video-card__title"><a href="//www.bilibili.com/video/BV1REP002">代表作 2</a></h3>
+                  </div>
+                </div>
+              </div>
+              <div class="bili-video-card" id="rep-has-native-date">
+                <div class="bili-video-card__wrap">
+                  <div class="bili-video-card__cover"><a href="//www.bilibili.com/video/BV1REP003"></a></div>
+                  <div class="bili-video-card__details">
+                    <h3 class="bili-video-card__title"><a href="//www.bilibili.com/video/BV1REP003">代表作 3</a></h3>
+                    <div class="bili-video-card__subtitle"><span>2025-08-01</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="hashed-sec-2">
+            <div class="sec-head"><span>视频</span></div>
+            <div class="video-list">
+              <div class="bili-video-card" id="sub-video-1">
+                <a href="//www.bilibili.com/video/BV1REP001">代表作 1</a>
+                <div class="bili-video-card__subtitle"><span>2025-11-20</span></div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    `;
+
+    const found = findSpaceMasterpieceCards(document);
+    expect(found.map((f) => f.bvid)).toEqual(['BV1REP001', 'BV1REP002', 'BV1REP003']);
+
+    const card1 = document.getElementById('rep-missing-same-page')!;
+    const card2 = document.getElementById('rep-missing-api')!;
+    const card3 = document.getElementById('rep-has-native-date')!;
+
+    expect(extractExistingCardDateText(card1)).toBeNull();
+    expect(extractExistingCardDateText(card2)).toBeNull();
+    expect(extractExistingCardDateText(card3)).toBe('2025-08-01');
+
+    // Same-page lookup finds BV1REP001 date from the "视频" section
+    const samePageDate = lookupSamePageDateByBvid(document, 'BV1REP001', card1);
+    expect(samePageDate).toBe('2025-11-20');
+    applySpaceCardInjectedDate(card1, 'BV1REP001', samePageDate!);
+    applySpaceCardInjectedDate(card2, 'BV1REP002', '2024-10-15');
+    // Card 3 already has a native date -> must NOT inject a duplicate
+    applySpaceCardInjectedDate(card3, 'BV1REP003', '2025-08-01');
+
+    expect(card1.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)?.textContent).toBe(
+      '2025-11-20',
+    );
+    expect(card2.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)?.textContent).toBe(
+      '2024-10-15',
+    );
+    expect(card3.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)).toBeNull();
+
+    // Clean rollback removes all injected dates
+    removeSpaceInjectedDates(document);
+    expect(document.querySelector(`[${SPACE_INJECTED_DATE_ATTR}]`)).toBeNull();
   });
 });

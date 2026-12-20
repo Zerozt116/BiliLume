@@ -30,6 +30,7 @@ export type BgProxyRequest =
   | { type: 'bui:home-feed'; tab: HomeTabId; page?: number; offset?: string }
   | { type: 'bui:watchlater-toggle'; bvid: string; add: boolean; csrf: string }
   | { type: 'bui:video-preview'; bvid: string; cid?: number }
+  | { type: 'bui:video-pubdate'; bvid: string }
   | { type: 'bui:library-history'; cursor?: HistoryCursor; keyword?: string; page?: number }
   | { type: 'bui:library-history-delete'; kid: string; csrf: string }
   | { type: 'bui:library-fav-folders' }
@@ -95,7 +96,8 @@ export type BgProxyResponse =
         | LibraryFavItemsPayload
         | LibraryWatchLaterPayload
         | { added: boolean }
-        | { deleted: boolean };
+        | { deleted: boolean }
+        | { pubdate: number };
     }
   | { ok: false; error: string };
 
@@ -731,6 +733,29 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         } catch (err) {
           return { ok: false, error: err instanceof Error ? err.message : String(err) };
         }
+      }
+
+      case 'bui:video-pubdate': {
+        const bvid = (req.bvid ?? '').trim();
+        if (!bvid) return { ok: false, error: 'Missing bvid' };
+
+        return cached(`pubdate:${bvid}`, 3_600_000, async () => {
+          const res = await fetchImpl(
+            `https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`,
+            { credentials: 'include' },
+          );
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as {
+            code: number;
+            message?: string;
+            data?: { pubdate?: number; ctime?: number };
+          };
+          const pubdate = json.data?.pubdate || json.data?.ctime || 0;
+          if (json.code !== 0 || pubdate <= 0) {
+            return { ok: false, error: json.message || `API code ${json.code}` };
+          }
+          return { ok: true, data: { pubdate } };
+        });
       }
 
       default:

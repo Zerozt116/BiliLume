@@ -399,4 +399,25 @@ describe('createBgProxyHandler', () => {
       expect(wl.data.cards[0]?.bvid).toBe('BV1WL');
     }
   });
+
+  it('fetches and caches video pubdate via /x/web-interface/view without WBI space calls', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/x/web-interface/view?bvid=BV1PUB123')) {
+        return new Response(
+          JSON.stringify({ code: 0, data: { pubdate: 1730000000, ctime: 1729999000 } }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: -404 }), { status: 200 });
+    });
+
+    const handler = createBgProxyHandler({ fetchImpl: fetchMock as unknown as typeof fetch });
+    const first = await handler({ type: 'bui:video-pubdate', bvid: 'BV1PUB123' });
+    const second = await handler({ type: 'bui:video-pubdate', bvid: 'BV1PUB123' });
+
+    expect(first).toEqual({ ok: true, data: { pubdate: 1730000000 } });
+    expect(second).toEqual({ ok: true, data: { pubdate: 1730000000 } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,4 +1,12 @@
 export const SPACE_STYLE_ELEMENT_ID = 'bui-space-styles';
+export const SPACE_INJECTED_DATE_ATTR = 'data-bui-space-injected-date';
+
+const MASTERPIECE_SECTION_SELECTOR =
+  '[class*="masterpiece"], [class*="representative"], .top-video, .rep-video';
+const MASTERPIECE_HEADING_RE = /^代表作(?:\s*[·•(（]?\s*\d+\s*[)）]?)?$/;
+const SPACE_DATE_TEXT_RE =
+  /(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\b\d{1,2}-\d{1,2}\b|\d{1,2}月\d{1,2}日|\d+\s*(?:秒|分钟|小时|天|周|个月|年)前|刚刚|昨天|前天)/;
+const CARD_DATE_SKIP_SELECTOR = `.bili-video-card__cover, .bili-video-card__image, .bili-video-card__image--wrap, a.cover, .bili-video-card__stats, [class*="duration"], .bili-video-card__title, .bili-video-card__info--tit, a.title, h1, h2, h3, h4, [${SPACE_INJECTED_DATE_ATTR}]`;
 
 const SPACE_TAG_ATTRS = [
   'data-bui-space-banner',
@@ -277,6 +285,167 @@ export function extractBvidFromUrl(href: string): string | null {
   return match?.[1] ?? null;
 }
 
+export function formatSpaceCardDate(pubdateSec: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(pubdateSec) || pubdateSec <= 0) return '';
+  const diffSec = Math.floor((nowMs - pubdateSec * 1000) / 1000);
+  if (diffSec >= 0 && diffSec < 60) return '刚刚';
+  if (diffSec >= 0 && diffSec < 3600) return `${Math.floor(diffSec / 60)}分钟前`;
+  if (diffSec >= 0 && diffSec < 86400) return `${Math.floor(diffSec / 3600)}小时前`;
+
+  const date = new Date(pubdateSec * 1000);
+  const nowDate = new Date(nowMs);
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  if (date.getFullYear() === nowDate.getFullYear()) {
+    return `${mm}-${dd}`;
+  }
+  return `${date.getFullYear()}-${mm}-${dd}`;
+}
+
+export function extractExistingCardDateText(card: HTMLElement): string | null {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      const text = (node.textContent ?? '').trim();
+      if (text) parts.push(text);
+      return;
+    }
+    if (!(node instanceof Element)) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'svg' || tag === 'style' || tag === 'script') return;
+    if (node.matches(CARD_DATE_SKIP_SELECTOR)) return;
+    if (node instanceof HTMLElement && node.style.display === 'none') return;
+    for (const child of Array.from(node.childNodes)) {
+      walk(child);
+    }
+  };
+  walk(card);
+  const combined = parts.join(' ');
+  const match = combined.match(SPACE_DATE_TEXT_RE);
+  return match?.[1] ?? null;
+}
+
+export function findSpaceMasterpieceCards(
+  doc: Document = document,
+): Array<{ card: HTMLElement; bvid: string }> {
+  const root = doc.getElementById('app') ?? doc.body;
+  if (!root) return [];
+
+  const sectionSet = new Set<HTMLElement>();
+  const STOP_BOUNDARY_SELECTOR = '.space-main, #page-index, .wrapper, .s-space, #app, body, html';
+
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>(MASTERPIECE_SECTION_SELECTOR))) {
+    if (el.querySelector('a[href*="/video/BV"]')) {
+      sectionSet.add(el);
+    }
+  }
+
+  const scanRoot =
+    root.querySelector<HTMLElement>('.space-main, #page-index, main') ?? root;
+  for (const el of Array.from(scanRoot.querySelectorAll<HTMLElement>('h1, h2, h3, h4, span, div'))) {
+    if (el.querySelector('div, section, ul, main')) continue;
+    const label = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!MASTERPIECE_HEADING_RE.test(label)) continue;
+
+    let cur: HTMLElement | null = el;
+    while (cur && cur !== root && !cur.matches(STOP_BOUNDARY_SELECTOR)) {
+      if (cur.querySelector('a[href*="/video/BV"]')) {
+        sectionSet.add(cur);
+        break;
+      }
+      const parent: HTMLElement | null = cur.parentElement;
+      if (!parent || parent.matches(STOP_BOUNDARY_SELECTOR)) {
+        const next = cur.nextElementSibling;
+        if (next instanceof HTMLElement && next.querySelector('a[href*="/video/BV"]')) {
+          sectionSet.add(next);
+        }
+        break;
+      }
+      cur = parent;
+    }
+  }
+
+  const seenCards = new Set<HTMLElement>();
+  const results: Array<{ card: HTMLElement; bvid: string }> = [];
+
+  for (const section of sectionSet) {
+    const anchors = Array.from(section.querySelectorAll<HTMLAnchorElement>('a[href*="/video/BV"]'));
+    for (const anchor of anchors) {
+      const bvid = extractBvidFromUrl(anchor.getAttribute('href') ?? '');
+      if (!bvid) continue;
+      const card =
+        anchor.closest<HTMLElement>('.bili-video-card, .small-item') ??
+        anchor.closest<HTMLElement>(MASTERPIECE_SECTION_SELECTOR) ??
+        anchor.parentElement;
+      if (!card || seenCards.has(card)) continue;
+      seenCards.add(card);
+      results.push({ card, bvid });
+    }
+  }
+
+  return results;
+}
+
+export function lookupSamePageDateByBvid(
+  doc: Document,
+  bvid: string,
+  excludeCard: HTMLElement,
+): string | null {
+  if (!bvid) return null;
+  const candidates = doc.querySelectorAll<HTMLElement>('.bili-video-card, .small-item');
+  for (const other of Array.from(candidates)) {
+    if (other === excludeCard || other.contains(excludeCard) || excludeCard.contains(other)) {
+      continue;
+    }
+    const anchor = other.querySelector<HTMLAnchorElement>('a[href*="/video/BV"]');
+    const otherBvid = anchor ? extractBvidFromUrl(anchor.getAttribute('href') ?? '') : null;
+    if (otherBvid !== bvid) continue;
+    const found = extractExistingCardDateText(other);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function applySpaceCardInjectedDate(
+  card: HTMLElement,
+  bvid: string,
+  dateText: string,
+): void {
+  if (!dateText) return;
+  const existingNative = extractExistingCardDateText(card);
+  const existingInjected = card.querySelector<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}="true"]`);
+  if (existingNative) {
+    existingInjected?.remove();
+    return;
+  }
+  if (existingInjected) {
+    if (existingInjected.dataset.buiBvid !== bvid) {
+      existingInjected.dataset.buiBvid = bvid;
+    }
+    if (existingInjected.textContent !== dateText) {
+      existingInjected.textContent = dateText;
+    }
+    return;
+  }
+
+  const host =
+    card.querySelector<HTMLElement>(
+      '.bili-video-card__info--right, .bili-video-card__details, .bili-video-card__info, .bili-video-card__wrap, [class*="info"], [class*="content"]',
+    ) ?? card;
+  const dateEl = card.ownerDocument.createElement('div');
+  dateEl.className = 'bui-space-card-date';
+  dateEl.setAttribute(SPACE_INJECTED_DATE_ATTR, 'true');
+  dateEl.dataset.buiBvid = bvid;
+  dateEl.textContent = dateText;
+  host.appendChild(dateEl);
+}
+
+export function removeSpaceInjectedDates(doc: Document = document): void {
+  doc.querySelectorAll(`[${SPACE_INJECTED_DATE_ATTR}]`).forEach((el) => {
+    el.remove();
+  });
+}
+
 /**
  * Non-invasively tags Bilibili Space DOM containers (both new VUI Space and legacy Space)
  * with semantic data-bui-space-* attributes. Never moves, clones, or reparents Vue nodes.
@@ -341,7 +510,13 @@ export function tagSpaceDomStructure(doc: Document): void {
     parentCounts.set(grid, (parentCounts.get(grid) ?? 0) + 1);
   }
   for (const [grid, count] of parentCounts.entries()) {
-    if ((count >= 2 || grid.matches(KNOWN_GRID_SELECTOR)) && grid.dataset.buiSpaceGrid !== 'true') {
+    const isSingleHorizontalMasterpiece =
+      count === 1 && Boolean(grid.closest(MASTERPIECE_SECTION_SELECTOR));
+    if (
+      !isSingleHorizontalMasterpiece &&
+      (count >= 2 || grid.matches(KNOWN_GRID_SELECTOR)) &&
+      grid.dataset.buiSpaceGrid !== 'true'
+    ) {
       grid.dataset.buiSpaceGrid = 'true';
     }
   }
@@ -351,6 +526,7 @@ export function untagSpaceDomStructure(doc: Document): void {
   doc.documentElement.removeAttribute('data-bui-space-native');
   doc.documentElement.removeAttribute('data-bui-native-peek');
   doc.getElementById(SPACE_STYLE_ELEMENT_ID)?.remove();
+  removeSpaceInjectedDates(doc);
 
   for (const attr of SPACE_TAG_ATTRS) {
     doc.querySelectorAll(`[${attr}]`).forEach((el) => {
@@ -695,7 +871,16 @@ ${S} [data-bui-space-grid="true"] {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 18px !important;
   width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
   padding: 4px 0 24px !important;
+}
+
+${S} .space-main :has(> [data-bui-space-grid="true"]) {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
 }
 
 @media (min-width: 1720px) {
@@ -719,17 +904,29 @@ ${S} [data-bui-space-grid="true"] {
 
 ${S} [data-bui-space-grid="true"] > * {
   width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
   margin: 0 !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
+}
+
+${S} [data-bui-space-grid="true"] .bili-video-card__skeleton.hide,
+${S} [data-bui-space-grid="true"] .bili-video-card:has(.bili-video-card__wrap) .bili-video-card__skeleton {
+  display: none !important;
 }
 
 ${S} [data-bui-space-grid="true"] > .bili-video-card,
 ${S} [data-bui-space-grid="true"] > .small-item,
 ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
   width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   margin: 0 !important;
   padding: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
   border-radius: 16px !important;
   background: var(--bui-glass-bg) !important;
   backdrop-filter: blur(var(--bui-glass-blur)) !important;
@@ -738,8 +935,41 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
   box-shadow: var(--bui-glass-shadow) !important;
   box-sizing: border-box !important;
   content-visibility: auto;
-  contain-intrinsic-size: 0 250px;
+  contain-intrinsic-size: 0 260px;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease !important;
+}
+
+${S} [data-bui-space-grid="true"] .bili-video-card .bili-video-card__wrap,
+${S} [data-bui-space-grid="true"] .bili-video-card .__scale-wrap {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+${S} [data-bui-space-grid="true"] .bili-video-card :is(.bili-video-card__info, .bili-video-card__details) {
+  padding: 8px 4px 2px !important;
+  margin: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  background: transparent !important;
 }
 
 ${S} [data-bui-space-grid="true"] > .bili-video-card:hover,
@@ -768,9 +998,21 @@ ${S} .small-item .title:hover {
 }
 
 ${S} .bili-video-card__subtitle,
-${S} .bili-video-card__stats,
-${S} .small-item .meta {
+${S} .bili-video-card__subtitle *,
+${S} .bili-video-card__info--bottom,
+${S} .bili-video-card__info--date,
+${S} .small-item .meta,
+${S} .bui-space-card-date {
   color: var(--bui-text-3) !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+${S} .bui-space-card-date {
+  display: block !important;
+  margin-top: 6px !important;
 }
 
 /* Space content panels & sidebars */
