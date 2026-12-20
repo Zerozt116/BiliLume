@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS } from '../src/stores/settings-schema';
+import {
+  hexToRgb,
+  oklchToHex,
+  pickReadableForeground,
+  rgbToOklch,
+  wcagContrastRatio,
+} from '../src/theme/oklch';
+import { PRESET_THEMES } from '../src/theme/presets';
+import { buildHostThemeCss, deriveThemePalette, resolveSeedHex } from '../src/theme/tokens';
+
+describe('PRESET_THEMES', () => {
+  it('defines all 6 spec presets with exact hex codes', () => {
+    const byId = Object.fromEntries(PRESET_THEMES.map((p) => [p.id, p.hex]));
+    expect(byId).toEqual({
+      sakura: '#FB7299',
+      aurora: '#38BDF8',
+      mint: '#10B981',
+      violet: '#8B5CF6',
+      amber: '#F59E0B',
+      mist: '#64748B',
+    });
+  });
+});
+
+describe('OKLCH color conversions', () => {
+  it('roundtrips standard sRGB hex colors within +/-1 per channel', () => {
+    const samples = ['#FB7299', '#38BDF8', '#10B981', '#8B5CF6', '#FFFFFF', '#000000'];
+    for (const hex of samples) {
+      const orig = hexToRgb(hex);
+      const oklch = rgbToOklch(orig.r, orig.g, orig.b);
+      const back = hexToRgb(oklchToHex(oklch.l, oklch.c, oklch.h));
+      expect(Math.abs(back.r - orig.r)).toBeLessThanOrEqual(1);
+      expect(Math.abs(back.g - orig.g)).toBeLessThanOrEqual(1);
+      expect(Math.abs(back.b - orig.b)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('picks readable foreground (#FFFFFF or #111318) with high WCAG contrast', () => {
+    expect(pickReadableForeground(hexToRgb('#1E293B'))).toBe('#FFFFFF');
+    expect(pickReadableForeground(hexToRgb('#FDE047'))).toBe('#111318');
+  });
+});
+
+describe('deriveThemePalette & custom theme color safety', () => {
+  it('clamps extreme pale yellow in light mode and ensures readable foreground >= 4.5:1', () => {
+    const palette = deriveThemePalette('#FFFF99', 'light', {
+      ambientFollowAccent: true,
+      glassBlurLevel: 'standard',
+    });
+    const accentRgb = hexToRgb(palette.accentHex);
+    const oklch = rgbToOklch(accentRgb.r, accentRgb.g, accentRgb.b);
+    expect(oklch.l).toBeGreaterThanOrEqual(0.46);
+    expect(oklch.l).toBeLessThanOrEqual(0.68);
+
+    const contrast = wcagContrastRatio(accentRgb, hexToRgb(palette.accentFg));
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('clamps extreme dark custom color in dark mode so accent stays visible and readable', () => {
+    const palette = deriveThemePalette('#08020F', 'dark', {
+      ambientFollowAccent: true,
+      glassBlurLevel: 'lite',
+    });
+    const accentRgb = hexToRgb(palette.accentHex);
+    const oklch = rgbToOklch(accentRgb.r, accentRgb.g, accentRgb.b);
+    expect(oklch.l).toBeGreaterThanOrEqual(0.62);
+    expect(oklch.l).toBeLessThanOrEqual(0.8);
+    expect(palette.vars['--bui-glass-blur']).toBe('8px');
+
+    const contrast = wcagContrastRatio(accentRgb, hexToRgb(palette.accentFg));
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('switches ambient glow tokens based on ambientFollowAccent and blur levels', () => {
+    const linked = deriveThemePalette('#38BDF8', 'dark', {
+      ambientFollowAccent: true,
+      glassBlurLevel: 'standard',
+    });
+    const neutral = deriveThemePalette('#38BDF8', 'dark', {
+      ambientFollowAccent: false,
+      glassBlurLevel: 'off',
+    });
+
+    expect(linked.vars['--bui-glass-blur']).toBe('16px');
+    expect(neutral.vars['--bui-glass-blur']).toBe('0px');
+    expect(linked.vars['--bui-ambient-1']).not.toBe(neutral.vars['--bui-ambient-1']);
+  });
+});
+
+describe('resolveSeedHex & buildHostThemeCss', () => {
+  it('resolves preset vs custom seed hex cleanly', () => {
+    expect(resolveSeedHex(DEFAULT_SETTINGS.theme)).toBe('#FB7299');
+    expect(
+      resolveSeedHex({
+        ...DEFAULT_SETTINGS.theme,
+        colorSource: 'custom',
+        customAccentHex: '#00D4AA',
+      }),
+    ).toBe('#00D4AA');
+  });
+
+  it('emits Bilibili native variable bridges and scopes header hiding to active non-fullscreen state', () => {
+    const css = buildHostThemeCss({
+      ...DEFAULT_SETTINGS,
+      theme: {
+        ...DEFAULT_SETTINGS.theme,
+        mode: 'dark',
+        colorSource: 'custom',
+        customAccentHex: '#8B5CF6',
+      },
+    });
+
+    expect(css).toContain('--bui-accent:');
+    expect(css).toContain('--brand_pink: var(--bui-accent)');
+    expect(css).toContain('html[data-bui-active="true"]');
+    expect(css).toContain('[data-bui-fullscreen="true"]');
+  });
+});
