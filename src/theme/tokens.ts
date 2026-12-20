@@ -249,6 +249,10 @@ html[data-bui-active="true"][data-bui-fullscreen="true"] body {
 
 html[data-bui-active="true"] .bili-header,
 html[data-bui-active="true"] #biliMainHeader,
+html[data-bui-active="true"] #bili-header-container,
+html[data-bui-active="true"] .bili-header-container,
+html[data-bui-active="true"] #biliHeader,
+html[data-bui-active="true"] .bili-header-placeholder,
 html[data-bui-active="true"] .international-header,
 html[data-bui-active="true"] .mini-header {
   display: none !important;
@@ -288,6 +292,8 @@ html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-nati
 /* Zero-FOUC duplicate search input suppression at document_start */
 html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-input,
 html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-input-wrap,
+html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-input-container,
+html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-center,
 html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-fixed-header,
 html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-sticky-header {
   display: none !important;

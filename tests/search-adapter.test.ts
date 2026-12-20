@@ -77,6 +77,50 @@ describe('tagSearchDomStructure & untagSearchDomStructure', () => {
     expect(document.querySelector('[data-bui-search-grid]')).toBeNull();
     expect(document.querySelector('[data-bui-search-ad]')).toBeNull();
   });
+
+  it('tags outer header/search-input wrappers and empty pre-tabs spacers without hiding tabs or results', () => {
+    document.body.innerHTML = `
+      <div id="i_cecream">
+        <div id="bili-header-container" style="height: 64px; background: #fff;">
+          <div class="bili-header">Native Header</div>
+        </div>
+        <div class="search-layout">
+          <div id="empty-spacer" style="height: 64px; background: #fff;"></div>
+          <div class="search-header" id="search-header">
+            <div class="search-top-wrapper" id="search-input-outer">
+              <div class="search-input-container">
+                <div class="search-input-wrap"><input /></div>
+              </div>
+            </div>
+            <div class="i_wrapper" id="tabs-wrap">
+              <div class="vui_tabs">综合 视频</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagSearchDomStructure(document);
+
+    expect(
+      document.getElementById('bili-header-container')?.getAttribute('data-bui-search-hidden-header'),
+    ).toBe('true');
+    expect(
+      document.getElementById('empty-spacer')?.getAttribute('data-bui-search-hidden-header'),
+    ).toBe('true');
+    expect(
+      document.getElementById('search-input-outer')?.getAttribute('data-bui-search-hidden-header'),
+    ).toBe('true');
+    expect(
+      document.getElementById('search-header')?.getAttribute('data-bui-search-hidden-header'),
+    ).toBeNull();
+    expect(
+      document.getElementById('tabs-wrap')?.getAttribute('data-bui-search-hidden-header'),
+    ).toBeNull();
+
+    untagSearchDomStructure(document);
+    expect(document.querySelector('[data-bui-search-hidden-header]')).toBeNull();
+  });
 });
 
 describe('buildSearchStyleCss', () => {
@@ -94,6 +138,8 @@ describe('buildSearchStyleCss', () => {
     expect(css).toContain('repeat(5, minmax(0, 1fr))');
     expect(css).toContain('[data-bui-search-grid="true"] > *');
     expect(css).toContain('[data-bui-search-ad="true"]');
+    expect(css).toContain('[data-bui-search-hidden-header="true"]');
+    expect(css).toContain('.search-header .i_wrapper');
     expect(css).toContain('em.keyword');
     expect(css).toContain('color: var(--bui-accent) !important');
   });

@@ -138,5 +138,7 @@ describe('resolveSeedHex & buildHostThemeCss', () => {
     expect(css).toContain(
       'html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"])',
     );
+    expect(css).toContain('#bili-header-container');
+    expect(css).toContain('.search-input-container');
   });
 });

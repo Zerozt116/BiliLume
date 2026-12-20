@@ -5,6 +5,27 @@ const EXPLICIT_AD_MARKER_SELECTOR =
 const COMMERCIAL_LINK_SELECTOR =
   'a[href*="cm.bilibili.com"], a[href*="game.bilibili.com"], a[href*="gaoneng.bilibili.com"]';
 const REAL_VIDEO_LINK_SELECTOR = 'a[href*="/video/BV"], a[href*="/video/av"]';
+const PROTECTED_SEARCH_CONTENT_SELECTOR =
+  '.vui_tabs, .search-conditions, .conditions-order, .more-conditions, .video-list, .search-content, .search-all-list, .search-page, .media-card, .b-user-info-card, .bili-live-card, .bili-video-card';
+const HIDDEN_HEADER_SEED_SELECTOR =
+  '.bili-header, .mini-header, .international-header, .search-input, .search-input-wrap, .search-input-container, .search-fixed-header, .search-sticky-header';
+
+function isProtectedOrRootContainer(el: HTMLElement): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'BODY' || tag === 'HTML') return true;
+  if (
+    el.id === 'app' ||
+    el.id === 'i_cecream' ||
+    el.classList.contains('search-layout') ||
+    el.classList.contains('search-page-wrapper')
+  ) {
+    return true;
+  }
+  return (
+    el.matches(PROTECTED_SEARCH_CONTENT_SELECTOR) ||
+    Boolean(el.querySelector(PROTECTED_SEARCH_CONTENT_SELECTOR))
+  );
+}
 
 /**
  * Extracts decoded `?keyword=` query param when on search.bilibili.com;
@@ -28,6 +49,44 @@ export function extractSearchKeywordFromUrl(urlStr: string): string | null {
  * grid cell wrappers (`data-bui-search-ad="true"`) so hiding them leaves zero blank grid cells.
  */
 export function tagSearchDomStructure(doc: Document = document): void {
+  // 1. Walk up from hidden native headers & duplicate search-input nodes to collapse dedicated outer wrappers
+  const headerSeeds = doc.querySelectorAll<HTMLElement>(HIDDEN_HEADER_SEED_SELECTOR);
+  for (const seed of Array.from(headerSeeds)) {
+    let highest: HTMLElement | null = null;
+    let cur = seed.parentElement;
+    while (cur && !isProtectedOrRootContainer(cur)) {
+      highest = cur;
+      cur = cur.parentElement;
+    }
+    if (highest) {
+      highest.dataset.buiSearchHiddenHeader = 'true';
+    }
+  }
+
+  // 2. Collapse empty 64px header-offset spacer divs placed before .search-header / .vui_tabs
+  const topContainers = doc.querySelectorAll<HTMLElement>(
+    '#i_cecream, .search-layout, .search-header',
+  );
+  for (const container of Array.from(topContainers)) {
+    for (const child of Array.from(container.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      if (
+        child.matches('.search-header, .vui_tabs, .search-content') ||
+        child.querySelector(PROTECTED_SEARCH_CONTENT_SELECTOR)
+      ) {
+        break;
+      }
+      if (isProtectedOrRootContainer(child)) continue;
+      const text = (child.textContent ?? '').trim();
+      const hasInteractiveOrMedia = Boolean(
+        child.querySelector('img, video, canvas, input, button, a'),
+      );
+      if (text === '' && !hasInteractiveOrMedia) {
+        child.dataset.buiSearchHiddenHeader = 'true';
+      }
+    }
+  }
+
   const grids = doc.querySelectorAll<HTMLElement>(
     '.search-page-video .video-list, .search-all-list .video-list, .video-list.row, .video-list',
   );
@@ -69,10 +128,13 @@ export function untagSearchDomStructure(doc: Document = document): void {
   doc.documentElement.removeAttribute('data-bui-search-native');
   doc.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
 
-  const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-search-grid], [data-bui-search-ad]');
+  const tagged = doc.querySelectorAll<HTMLElement>(
+    '[data-bui-search-grid], [data-bui-search-ad], [data-bui-search-hidden-header]',
+  );
   for (const el of Array.from(tagged)) {
     el.removeAttribute('data-bui-search-grid');
     el.removeAttribute('data-bui-search-ad');
+    el.removeAttribute('data-bui-search-hidden-header');
   }
 }
 
@@ -99,6 +161,13 @@ ${S} .search-page-video {
   color: var(--bui-text-1);
 }
 
+${S} #i_cecream,
+${S} .search-layout,
+${S} .search-page-wrapper {
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+
 ${S} .search-header,
 ${S} .search-content,
 ${S} .search-page-wrapper,
@@ -110,6 +179,15 @@ ${S} .i_wrapper {
   padding-left: 20px !important;
   padding-right: 20px !important;
   box-sizing: border-box !important;
+}
+
+${S} .search-header .i_wrapper,
+${S} .search-content .search-page-wrapper,
+${S} .search-content .i_wrapper,
+${S} .search-page-wrapper .i_wrapper,
+${S} .search-page .i_wrapper {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
 @media (min-width: 1720px) {
@@ -124,17 +202,24 @@ ${S} .i_wrapper {
 /* ===== 1. HIDE DUPLICATE NATIVE SEARCH INPUT & ADS (NEVER HIDE .search-header) ===== */
 ${S} .search-input,
 ${S} .search-input-wrap,
+${S} .search-input-container,
+${S} .search-center,
 ${S} .search-fixed-header,
 ${S} .search-sticky-header,
+${S} #bili-header-container,
+${S} .bili-header-container,
+${S} .bili-header-placeholder,
 ${S} .palette-button-wrap,
 ${S} .side-buttons,
 ${S} .ad-report,
+${S} [data-bui-search-hidden-header="true"],
 ${S} [data-bui-search-ad="true"] {
   display: none !important;
 }
 
 ${S} .search-header {
-  padding-top: 6px !important;
+  padding-top: 4px !important;
+  margin-top: 0 !important;
   border-bottom: none !important;
 }
 
