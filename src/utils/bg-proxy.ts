@@ -1,8 +1,20 @@
+import {
+  normalizeBangumiItems,
+  normalizeFollowingItems,
+  normalizePopularItems,
+  normalizeRecommendItems,
+  type HomeFeedPayload,
+  type HomeTabId,
+} from '../adapters/home/feed';
+import { extractWbiKeys, signWbiParams } from './wbi';
+
 export type BgProxyRequest =
   | { type: 'bui:search-suggest'; term: string }
   | { type: 'bui:unread-count' }
   | { type: 'bui:watchlater-preview' }
-  | { type: 'bui:nav-profile' };
+  | { type: 'bui:nav-profile' }
+  | { type: 'bui:home-feed'; tab: HomeTabId; page?: number; offset?: string }
+  | { type: 'bui:watchlater-toggle'; bvid: string; add: boolean; csrf: string };
 
 export interface UnreadCountData {
   reply: number;
@@ -35,7 +47,16 @@ export interface NavProfileData {
 }
 
 export type BgProxyResponse =
-  | { ok: true; data: string[] | UnreadCountData | WatchLaterPreviewData | NavProfileData }
+  | {
+      ok: true;
+      data:
+        | string[]
+        | UnreadCountData
+        | WatchLaterPreviewData
+        | NavProfileData
+        | HomeFeedPayload
+        | { added: boolean };
+    }
   | { ok: false; error: string };
 
 interface CacheEntry {
@@ -59,6 +80,26 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => Date.now());
   const cache = new Map<string, CacheEntry>();
+  let wbiKeysCache: { imgKey: string; subKey: string; expiresAt: number } | null = null;
+
+  async function getWbiKeys(): Promise<{ imgKey: string; subKey: string } | null> {
+    if (wbiKeysCache && wbiKeysCache.expiresAt > now()) {
+      return { imgKey: wbiKeysCache.imgKey, subKey: wbiKeysCache.subKey };
+    }
+    const res = await fetchImpl('https://api.bilibili.com/x/web-interface/nav', {
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      data?: { wbi_img?: { img_url?: string; sub_url?: string } };
+    };
+    const imgUrl = json.data?.wbi_img?.img_url ?? '';
+    const subUrl = json.data?.wbi_img?.sub_url ?? '';
+    if (!imgUrl || !subUrl) return null;
+    const keys = extractWbiKeys(imgUrl, subUrl);
+    wbiKeysCache = { ...keys, expiresAt: now() + 3_600_000 };
+    return keys;
+  }
 
   async function cached(
     key: string,
@@ -197,6 +238,115 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
             },
           };
         });
+
+      case 'bui:home-feed': {
+        try {
+          if (req.tab === 'recommend') {
+            const page = Math.max(1, req.page ?? 1);
+            const keys = await getWbiKeys();
+            const baseParams = {
+              fresh_type: 4,
+              ps: 16,
+              fresh_idx: page,
+              fresh_idx_1h: page,
+              feed_version: 'V8',
+              brush: page,
+              homepage_ver: 1,
+            };
+            const qs = keys
+              ? signWbiParams(baseParams, keys.imgKey, keys.subKey, Math.floor(now() / 1000))
+              : new URLSearchParams(
+                  Object.entries(baseParams).map(([k, v]) => [k, String(v)]),
+                ).toString();
+            const res = await fetchImpl(
+              `https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd?${qs}`,
+              { credentials: 'include' },
+            );
+            if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+            const json = (await res.json()) as { code: number; data?: { item?: unknown[] } };
+            if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+            const cards = normalizeRecommendItems(json.data?.item ?? []);
+            return { ok: true, data: { cards, hasMore: true } };
+          }
+
+          if (req.tab === 'following') {
+            const params = new URLSearchParams({ type: 'video' });
+            if (req.offset) params.set('offset', req.offset);
+            const res = await fetchImpl(
+              `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all?${params.toString()}`,
+              { credentials: 'include' },
+            );
+            if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+            const json = (await res.json()) as { code: number; data?: unknown };
+            if (json.code === -101) {
+              return { ok: true, data: { cards: [], hasMore: false, requiresLogin: true } };
+            }
+            if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+            return { ok: true, data: normalizeFollowingItems(json.data) };
+          }
+
+          if (req.tab === 'popular') {
+            const pn = Math.max(1, req.page ?? 1);
+            const res = await fetchImpl(
+              `https://api.bilibili.com/x/web-interface/popular?ps=20&pn=${pn}`,
+              { credentials: 'include' },
+            );
+            if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+            const json = (await res.json()) as {
+              code: number;
+              data?: { list?: unknown[]; no_more?: boolean };
+            };
+            if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+            const cards = normalizePopularItems(json.data?.list ?? []);
+            return { ok: true, data: { cards, hasMore: !json.data?.no_more && cards.length > 0 } };
+          }
+
+          if (req.tab === 'bangumi') {
+            return cached('home-bangumi', 120_000, async () => {
+              const res = await fetchImpl(
+                'https://api.bilibili.com/pgc/season/rank/web/list?day=3&season_type=1',
+                { credentials: 'include' },
+              );
+              if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+              const json = (await res.json()) as { code: number; result?: { list?: unknown[] } };
+              if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
+              const cards = normalizeBangumiItems(json.result?.list ?? []);
+              return { ok: true, data: { cards, hasMore: false } };
+            });
+          }
+
+          return { ok: false, error: 'Unknown tab' };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+
+      case 'bui:watchlater-toggle': {
+        try {
+          if (!req.bvid || !req.csrf) {
+            return { ok: false, error: 'Missing bvid or login csrf' };
+          }
+          const endpoint = req.add
+            ? 'https://api.bilibili.com/x/v2/history/toview/add'
+            : 'https://api.bilibili.com/x/v2/history/toview/del';
+          const body = new URLSearchParams({ bvid: req.bvid, csrf: req.csrf });
+          const res = await fetchImpl(endpoint, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+          });
+          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+          const json = (await res.json()) as { code: number; message?: string };
+          if (json.code !== 0) {
+            return { ok: false, error: json.message || `API code ${json.code}` };
+          }
+          cache.delete('watchlater');
+          return { ok: true, data: { added: req.add } };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
     }
   };
 }

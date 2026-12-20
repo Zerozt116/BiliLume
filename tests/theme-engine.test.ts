@@ -116,5 +116,8 @@ describe('resolveSeedHex & buildHostThemeCss', () => {
     expect(css).toContain('--brand_pink: var(--bui-accent)');
     expect(css).toContain('html[data-bui-active="true"]');
     expect(css).toContain('[data-bui-fullscreen="true"]');
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) #i_cecream',
+    );
   });
 });

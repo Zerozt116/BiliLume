@@ -238,5 +238,12 @@ html[data-bui-active="true"] .international-header,
 html[data-bui-active="true"] .mini-header {
   display: none !important;
 }
+
+/* Strictly scoped to homepage so /video/* (#i_cecream / #app) is never affected */
+html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) #i_cecream,
+html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) .bili-feed4,
+html[data-bui-active="true"][data-bui-page="home"]:not([data-bui-home-native="true"]) .palette-button-wrap {
+  display: none !important;
+}
 `.trim();
 }
