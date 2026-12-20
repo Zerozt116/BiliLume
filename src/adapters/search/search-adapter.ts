@@ -168,34 +168,77 @@ ${S} .search-page-wrapper {
   margin-top: 0 !important;
 }
 
+${S} .search-layout,
 ${S} .search-header,
 ${S} .search-content,
 ${S} .search-page-wrapper,
 ${S} .i_wrapper {
   width: 100% !important;
-  max-width: 1480px !important;
+  max-width: 1400px !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: 20px !important;
-  padding-right: 20px !important;
+  padding-left: 40px !important;
+  padding-right: 40px !important;
   box-sizing: border-box !important;
 }
 
+${S} .search-layout .search-header,
+${S} .search-layout .search-content,
+${S} .search-layout .search-page-wrapper,
+${S} .search-layout .search-page,
+${S} .search-layout .search-all-list,
+${S} .search-layout .search-page-video,
+${S} .search-layout .i_wrapper,
 ${S} .search-header .i_wrapper,
 ${S} .search-content .search-page-wrapper,
 ${S} .search-content .i_wrapper,
 ${S} .search-page-wrapper .i_wrapper,
 ${S} .search-page .i_wrapper {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
 
 @media (min-width: 1720px) {
+  ${S} .search-layout,
   ${S} .search-header,
   ${S} .search-content,
   ${S} .search-page-wrapper,
   ${S} .i_wrapper {
-    max-width: 1680px !important;
+    max-width: 1620px !important;
+    padding-left: 48px !important;
+    padding-right: 48px !important;
+  }
+
+  ${S} .search-layout .search-header,
+  ${S} .search-layout .search-content,
+  ${S} .search-layout .search-page-wrapper,
+  ${S} .search-layout .search-page,
+  ${S} .search-layout .search-all-list,
+  ${S} .search-layout .search-page-video,
+  ${S} .search-layout .i_wrapper,
+  ${S} .search-header .i_wrapper,
+  ${S} .search-content .search-page-wrapper,
+  ${S} .search-content .i_wrapper,
+  ${S} .search-page-wrapper .i_wrapper,
+  ${S} .search-page .i_wrapper {
+    max-width: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+
+@media (max-width: 820px) {
+  ${S} .search-layout,
+  ${S} .search-header,
+  ${S} .search-content,
+  ${S} .search-page-wrapper,
+  ${S} .i_wrapper {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
   }
 }
 
@@ -231,8 +274,9 @@ ${S} .vui_tabs {
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 6px 14px !important;
+  padding: 8px 22px !important;
   margin-bottom: 10px !important;
+  box-sizing: border-box !important;
 }
 
 ${S} .vui_tabs--nav {
@@ -266,8 +310,9 @@ ${S} .more-conditions {
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 10px 14px !important;
+  padding: 10px 22px !important;
   margin-bottom: 16px !important;
+  box-sizing: border-box !important;
 }
 
 ${S} .search-conditions .conditions-order,
@@ -277,8 +322,9 @@ ${S} .search-conditions .more-conditions {
   -webkit-backdrop-filter: none !important;
   border: none !important;
   box-shadow: none !important;
-  padding: 4px 0 !important;
-  margin-bottom: 0 !important;
+  padding: 3px 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
 }
 
 ${S} .vui_button--tab {
