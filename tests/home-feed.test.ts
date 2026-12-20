@@ -316,7 +316,8 @@ describe('HomeApp floating refresh button on scroll', () => {
     await nextTick();
 
     expect(fab.classes()).toContain('is-visible');
-    expect(fab.text()).toContain('刷新推荐');
+    expect(fab.text()).toBe('');
+    expect(fab.attributes('aria-label')).toBe('刷新推荐内容');
 
     const prevCalls = sendMessageMock.mock.calls.length;
     await fab.trigger('click');

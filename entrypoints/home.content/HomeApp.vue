@@ -480,7 +480,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <!-- Floating Refresh Pill (appears after scrolling past first screen) -->
+      <!-- Floating Refresh Button (icon-only rounded square, appears after scrolling past first screen) -->
       <button
         type="button"
         class="bui-floating-refresh-btn"
@@ -488,13 +488,13 @@ onBeforeUnmount(() => {
         :tabindex="showFloatingRefresh ? 0 : -1"
         :aria-hidden="!showFloatingRefresh"
         :disabled="loading"
+        aria-label="刷新推荐内容"
         title="刷新推荐内容并回到顶部（快捷键 R）"
         @click="refreshCurrentTab"
       >
         <span class="bui-floating-refresh-icon">
-          <BuiIcon name="refresh" :size="15" :class="{ 'bui-spin': loading }" />
+          <BuiIcon name="refresh" :size="18" :class="{ 'bui-spin': loading }" />
         </span>
-        <span>{{ activeTab === 'recommend' ? '刷新推荐' : '换一换' }}</span>
       </button>
 
       <!-- Dismissal / WatchLater Toast -->
