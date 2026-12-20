@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  buildSearchStyleCss,
+  extractSearchKeywordFromUrl,
+  SEARCH_STYLE_ELEMENT_ID,
+  tagSearchDomStructure,
+  untagSearchDomStructure,
+} from '../src/adapters/search/search-adapter';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  document.head.innerHTML = '';
+  document.documentElement.removeAttribute('data-bui-search-native');
+});
+
+describe('extractSearchKeywordFromUrl', () => {
+  it('decodes search keyword from search.bilibili.com URLs and returns null for other hosts', () => {
+    expect(
+      extractSearchKeywordFromUrl(
+        'https://search.bilibili.com/all?keyword=Vue3%20%E6%95%99%E7%A8%8B&from_source=webtop_search',
+      ),
+    ).toBe('Vue3 教程');
+
+    expect(extractSearchKeywordFromUrl('https://search.bilibili.com/video')).toBe('');
+    expect(extractSearchKeywordFromUrl('https://www.bilibili.com/')).toBeNull();
+    expect(extractSearchKeywordFromUrl('not-a-url')).toBeNull();
+  });
+});
+
+describe('tagSearchDomStructure & untagSearchDomStructure', () => {
+  it('marks .video-list as search grid and tags entire ad grid cell wrappers without touching real videos', () => {
+    document.body.innerHTML = `
+      <div class="search-page-video">
+        <div class="video-list row" id="grid">
+          <div class="col_3" id="cell-real">
+            <div class="bili-video-card">
+              <a href="https://www.bilibili.com/video/BV1xx411c7mD">Normal Video</a>
+            </div>
+          </div>
+          <div class="col_3" id="cell-ad-badge">
+            <div class="bili-video-card">
+              <span class="bili-video-card__info--ad">广告</span>
+              <a href="https://www.bilibili.com/video/BV1ad411c7mD">Promoted Video</a>
+            </div>
+          </div>
+          <div class="col_3" id="cell-cm-link">
+            <div class="bili-video-card">
+              <a href="https://cm.bilibili.com/promo/123">CM Banner</a>
+            </div>
+          </div>
+          <div class="col_3" id="cell-game-link">
+            <div class="bili-video-card">
+              <a href="https://game.bilibili.com/xyz">Game Ad</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagSearchDomStructure(document);
+
+    expect(document.getElementById('grid')?.getAttribute('data-bui-search-grid')).toBe('true');
+    expect(document.getElementById('cell-real')?.getAttribute('data-bui-search-ad')).toBeNull();
+    expect(document.getElementById('cell-ad-badge')?.getAttribute('data-bui-search-ad')).toBe('true');
+    expect(document.getElementById('cell-cm-link')?.getAttribute('data-bui-search-ad')).toBe('true');
+    expect(document.getElementById('cell-game-link')?.getAttribute('data-bui-search-ad')).toBe('true');
+
+    const styleEl = document.createElement('style');
+    styleEl.id = SEARCH_STYLE_ELEMENT_ID;
+    document.head.appendChild(styleEl);
+    document.documentElement.dataset.buiSearchNative = 'true';
+
+    untagSearchDomStructure(document);
+
+    expect(document.getElementById(SEARCH_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.documentElement.hasAttribute('data-bui-search-native')).toBe(false);
+    expect(document.querySelector('[data-bui-search-grid]')).toBeNull();
+    expect(document.querySelector('[data-bui-search-ad]')).toBeNull();
+  });
+});
+
+describe('buildSearchStyleCss', () => {
+  it('emits scoped frosted filter capsules, 4/5-col grid, ad cell hiding, and dark-mode keyword accent', () => {
+    const css = buildSearchStyleCss();
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"])',
+    );
+    expect(css).toContain('.search-input');
+    expect(css).toContain('.search-fixed-header');
+    expect(css).not.toContain('.search-header {\n  display: none !important;');
+    expect(css).toContain('.vui_tabs');
+    expect(css).toContain('.search-conditions');
+    expect(css).toContain('repeat(4, minmax(0, 1fr))');
+    expect(css).toContain('repeat(5, minmax(0, 1fr))');
+    expect(css).toContain('[data-bui-search-grid="true"] > *');
+    expect(css).toContain('[data-bui-search-ad="true"]');
+    expect(css).toContain('em.keyword');
+    expect(css).toContain('color: var(--bui-accent) !important');
+  });
+});

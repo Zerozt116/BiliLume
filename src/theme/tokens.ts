@@ -276,5 +276,21 @@ html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="
 html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"]) .palette-button-wrap {
   display: none !important;
 }
+
+/* Zero-FOUC moments sidebars suppression at document_start */
+html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-native="true"]) .bili-dyn-home--member > aside.left,
+html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-native="true"]) .bili-dyn-home--member > aside.right,
+html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-native="true"]) .bili-dyn-search-trendings,
+html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-native="true"]) .bili-dyn-banner {
+  display: none !important;
+}
+
+/* Zero-FOUC duplicate search input suppression at document_start */
+html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-input,
+html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-input-wrap,
+html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-fixed-header,
+html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .search-sticky-header {
+  display: none !important;
+}
 `.trim();
 }

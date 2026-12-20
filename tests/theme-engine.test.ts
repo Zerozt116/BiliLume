@@ -132,5 +132,11 @@ describe('resolveSeedHex & buildHostThemeCss', () => {
     expect(css).toContain(
       'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])',
     );
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-native="true"])',
+    );
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"])',
+    );
   });
 });

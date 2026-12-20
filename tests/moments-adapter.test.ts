@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildMomentsStyleCss,
+  MOMENTS_COMMENTS_SHADOW_ATTR,
+  MOMENTS_STYLE_ELEMENT_ID,
+  tagMomentsDomStructure,
+  toggleMomentsVideoOnlyFilter,
+  untagMomentsDomStructure,
+} from '../src/adapters/moments/moments-adapter';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  document.head.innerHTML = '';
+  document.documentElement.removeAttribute('data-bui-moments-native');
+  document.documentElement.removeAttribute('data-bui-moments-video-only');
+});
+
+describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
+  it('tags non-video dynamic items and untags if a video card hydrates later', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-list__items">
+        <div class="bili-dyn-list__item" id="text-post">
+          <div class="bili-dyn-item"><div class="bili-rich-text">Hello</div></div>
+        </div>
+        <div class="bili-dyn-list__item" id="video-post">
+          <div class="bili-dyn-item">
+            <a class="bili-dyn-card-video" href="https://www.bilibili.com/video/BV1xx411c7mD">Video</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('text-post')?.getAttribute('data-bui-moments-nonvideo')).toBe('true');
+    expect(document.getElementById('video-post')?.getAttribute('data-bui-moments-nonvideo')).toBeNull();
+
+    // Simulate lazy hydration of a video card into text-post
+    const card = document.createElement('div');
+    card.className = 'bili-dyn-card-video';
+    document.getElementById('text-post')?.appendChild(card);
+
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('text-post')?.getAttribute('data-bui-moments-nonvideo')).toBeNull();
+  });
+
+  it('tags commercial ad dynamic items and injects idempotent style into open <bili-comments> ShadowRoot', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-list__items">
+        <div class="bili-dyn-list__item" id="ad-post">
+          <div class="bili-dyn-item">
+            <a href="https://cm.bilibili.com/promo/123">Ad</a>
+          </div>
+        </div>
+      </div>
+    `;
+    const commentsEl = document.createElement('bili-comments');
+    const shadow = commentsEl.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<div id="notice">Notice</div>';
+    document.body.appendChild(commentsEl);
+
+    tagMomentsDomStructure(document);
+    tagMomentsDomStructure(document);
+
+    expect(document.getElementById('ad-post')?.getAttribute('data-bui-moments-ad')).toBe('true');
+    const styles = shadow.querySelectorAll(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}="true"]`);
+    expect(styles.length).toBe(1);
+    expect(styles[0]?.textContent).toContain('background: transparent !important');
+  });
+
+  it('toggles video-only filter attribute and clicks matching native tab when present', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-list-tabs">
+        <div class="bili-dyn-list-tabs__item active" id="tab-all">全部</div>
+        <div class="bili-dyn-list-tabs__item" id="tab-video">视频投稿</div>
+      </div>
+    `;
+    const tabAll = document.getElementById('tab-all') as HTMLElement;
+    const tabVideo = document.getElementById('tab-video') as HTMLElement;
+    const onAllClick = vi.fn(() => {
+      tabAll.classList.add('active');
+      tabVideo.classList.remove('active');
+    });
+    const onVideoClick = vi.fn(() => {
+      tabVideo.classList.add('active');
+      tabAll.classList.remove('active');
+    });
+    tabAll.addEventListener('click', onAllClick);
+    tabVideo.addEventListener('click', onVideoClick);
+
+    toggleMomentsVideoOnlyFilter(document, true);
+    expect(document.documentElement.getAttribute('data-bui-moments-video-only')).toBe('true');
+    expect(onVideoClick).toHaveBeenCalledTimes(1);
+
+    toggleMomentsVideoOnlyFilter(document, false);
+    expect(document.documentElement.hasAttribute('data-bui-moments-video-only')).toBe(false);
+    expect(onAllClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes all injected styles, attributes, and shadow styles on untagMomentsDomStructure', () => {
+    const styleEl = document.createElement('style');
+    styleEl.id = MOMENTS_STYLE_ELEMENT_ID;
+    document.head.appendChild(styleEl);
+    document.documentElement.dataset.buiMomentsNative = 'true';
+    document.documentElement.dataset.buiMomentsVideoOnly = 'true';
+
+    document.body.innerHTML = `
+      <div class="bili-dyn-list__item" data-bui-moments-nonvideo="true" data-bui-moments-ad="true"></div>
+    `;
+    const commentsEl = document.createElement('bili-comments');
+    const shadow = commentsEl.attachShadow({ mode: 'open' });
+    const shadowStyle = document.createElement('style');
+    shadowStyle.setAttribute(MOMENTS_COMMENTS_SHADOW_ATTR, 'true');
+    shadow.appendChild(shadowStyle);
+    document.body.appendChild(commentsEl);
+
+    untagMomentsDomStructure(document);
+
+    expect(document.getElementById(MOMENTS_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.documentElement.hasAttribute('data-bui-moments-native')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-bui-moments-video-only')).toBe(false);
+    expect(document.querySelector('[data-bui-moments-nonvideo]')).toBeNull();
+    expect(document.querySelector('[data-bui-moments-ad]')).toBeNull();
+    expect(shadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
+  });
+});
+
+describe('buildMomentsStyleCss', () => {
+  it('emits centered 740px single-column stream, sidebar hiding, UP strip, sticky tabs, and video-only rules', () => {
+    const css = buildMomentsStyleCss();
+    expect(css).toContain(
+      'html[data-bui-active="true"][data-bui-page="moments"]:not([data-bui-moments-native="true"])',
+    );
+    expect(css).toContain('.bili-dyn-home--member > aside.left');
+    expect(css).toContain('.bili-dyn-home--member > aside.right');
+    expect(css).toContain('.bili-dyn-search-trendings');
+    expect(css).toContain('max-width: 740px !important');
+    expect(css).toContain('.bili-dyn-up-list');
+    expect(css).toContain('top: 68px !important');
+    expect(css).toContain('.bili-dyn-item');
+    expect(css).toContain('.bili-dyn-card-video');
+    expect(css).toContain('.bili-dyn-content__orig');
+    expect(css).toContain('[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"]');
+    expect(css).toContain('[data-bui-moments-ad="true"]');
+  });
+});

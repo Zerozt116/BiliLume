@@ -62,6 +62,7 @@ watch(
   <div v-if="visible">
     <TopCapsuleBar
       :active-page="routeState.pageId"
+      :current-url="props.currentUrl"
       :settings="settings"
       :drawer-open="drawerOpen"
       @toggle-drawer="drawerOpen = !drawerOpen"

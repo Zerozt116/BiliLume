@@ -1,0 +1,377 @@
+export const SEARCH_STYLE_ELEMENT_ID = 'bui-search-styles';
+
+const EXPLICIT_AD_MARKER_SELECTOR =
+  '.bili-video-card__info--ad, .bili-video-card__mask--ad, .ad-report, [class*="ad-card"]';
+const COMMERCIAL_LINK_SELECTOR =
+  'a[href*="cm.bilibili.com"], a[href*="game.bilibili.com"], a[href*="gaoneng.bilibili.com"]';
+const REAL_VIDEO_LINK_SELECTOR = 'a[href*="/video/BV"], a[href*="/video/av"]';
+
+/**
+ * Extracts decoded `?keyword=` query param when on search.bilibili.com;
+ * returns null for non-search hosts.
+ */
+export function extractSearchKeywordFromUrl(urlStr: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(urlStr);
+  } catch {
+    return null;
+  }
+  if (url.hostname.toLowerCase() !== 'search.bilibili.com') {
+    return null;
+  }
+  return url.searchParams.get('keyword') ?? '';
+}
+
+/**
+ * Marks video result grids (`data-bui-search-grid="true"`) and tags entire commercial/ad
+ * grid cell wrappers (`data-bui-search-ad="true"`) so hiding them leaves zero blank grid cells.
+ */
+export function tagSearchDomStructure(doc: Document = document): void {
+  const grids = doc.querySelectorAll<HTMLElement>(
+    '.search-page-video .video-list, .search-all-list .video-list, .video-list.row, .video-list',
+  );
+  for (const grid of Array.from(grids)) {
+    grid.dataset.buiSearchGrid = 'true';
+    for (const cell of Array.from(grid.children)) {
+      if (!(cell instanceof HTMLElement)) continue;
+      if (cell.dataset.buiSearchAd === 'true') continue;
+
+      const hasExplicitAdMarker = Boolean(cell.querySelector(EXPLICIT_AD_MARKER_SELECTOR));
+      if (hasExplicitAdMarker) {
+        cell.dataset.buiSearchAd = 'true';
+        continue;
+      }
+
+      const hasCommercialLink = Boolean(cell.querySelector(COMMERCIAL_LINK_SELECTOR));
+      const hasRealVideoLink = Boolean(cell.querySelector(REAL_VIDEO_LINK_SELECTOR));
+      if (hasCommercialLink && !hasRealVideoLink) {
+        cell.dataset.buiSearchAd = 'true';
+      }
+    }
+  }
+
+  // Also catch standalone commercial banner sections inside .search-all-list
+  const topSections = doc.querySelectorAll<HTMLElement>('.search-all-list > *');
+  for (const section of Array.from(topSections)) {
+    if (section.dataset.buiSearchAd === 'true') continue;
+    if (section.querySelector('.video-list, .media-card, .b-user-info-card')) continue;
+    if (section.querySelector(EXPLICIT_AD_MARKER_SELECTOR) || section.querySelector(COMMERCIAL_LINK_SELECTOR)) {
+      section.dataset.buiSearchAd = 'true';
+    }
+  }
+}
+
+/**
+ * Removes all injected search styles and structural data attributes.
+ */
+export function untagSearchDomStructure(doc: Document = document): void {
+  doc.documentElement.removeAttribute('data-bui-search-native');
+  doc.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
+
+  const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-search-grid], [data-bui-search-ad]');
+  for (const el of Array.from(tagged)) {
+    el.removeAttribute('data-bui-search-grid');
+    el.removeAttribute('data-bui-search-ad');
+  }
+}
+
+/**
+ * Generates scoped CSS for Phase 4 Search Page (search.bilibili.com/*).
+ * Preserves .search-header (so .vui_tabs and .search-conditions stay intact) while hiding
+ * the duplicate native .search-input bar.
+ */
+export function buildSearchStyleCss(): string {
+  const S = 'html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"])';
+
+  return `
+/* ===== GLOBAL SEARCH CANVAS & WIDTH ALIGNMENT ===== */
+${S} #app,
+${S} #i_cecream,
+${S} .search-layout,
+${S} .search-page-wrapper,
+${S} .search-header,
+${S} .search-content,
+${S} .search-all-list,
+${S} .search-page-video {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bui-text-1);
+}
+
+${S} .search-header,
+${S} .search-content,
+${S} .search-page-wrapper,
+${S} .i_wrapper {
+  width: 100% !important;
+  max-width: 1480px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
+  box-sizing: border-box !important;
+}
+
+@media (min-width: 1720px) {
+  ${S} .search-header,
+  ${S} .search-content,
+  ${S} .search-page-wrapper,
+  ${S} .i_wrapper {
+    max-width: 1680px !important;
+  }
+}
+
+/* ===== 1. HIDE DUPLICATE NATIVE SEARCH INPUT & ADS (NEVER HIDE .search-header) ===== */
+${S} .search-input,
+${S} .search-input-wrap,
+${S} .search-fixed-header,
+${S} .search-sticky-header,
+${S} .palette-button-wrap,
+${S} .side-buttons,
+${S} .ad-report,
+${S} [data-bui-search-ad="true"] {
+  display: none !important;
+}
+
+${S} .search-header {
+  padding-top: 6px !important;
+  border-bottom: none !important;
+}
+
+/* ===== 2. TWO ROWS OF FROSTED FILTER CAPSULES (CATEGORY + SORT/DURATION/DATE) ===== */
+${S} .vui_tabs {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 6px 14px !important;
+  margin-bottom: 10px !important;
+}
+
+${S} .vui_tabs--nav {
+  border-bottom: none !important;
+}
+
+${S} .vui_tabs--nav-item,
+${S} .vui_tabs--nav-text {
+  color: var(--bui-text-2) !important;
+}
+
+${S} .vui_tabs--nav-item:hover .vui_tabs--nav-text {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .vui_tabs--nav-item-active .vui_tabs--nav-text {
+  color: var(--bui-accent) !important;
+  font-weight: 700 !important;
+}
+
+${S} .vui_tabs--nav-slider {
+  background-color: var(--bui-accent) !important;
+}
+
+${S} .search-conditions,
+${S} .conditions-order,
+${S} .more-conditions {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 10px 14px !important;
+  margin-bottom: 16px !important;
+}
+
+${S} .search-conditions .conditions-order,
+${S} .search-conditions .more-conditions {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 4px 0 !important;
+  margin-bottom: 0 !important;
+}
+
+${S} .vui_button--tab {
+  background: transparent !important;
+  border-radius: 999px !important;
+  color: var(--bui-text-2) !important;
+  border: 1px solid transparent !important;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+}
+
+${S} .vui_button--tab:hover {
+  background: var(--bui-btn-secondary-bg) !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} .vui_button--tab.vui_button--active,
+${S} .vui_button--active {
+  background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
+  color: var(--bui-accent) !important;
+  font-weight: 600 !important;
+}
+
+/* ===== 3. 4-COL (5-COL ULTRAWIDE) FROSTED RESULT GRID ===== */
+${S} [data-bui-search-grid="true"],
+${S} .video-list {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 18px !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+@media (min-width: 1720px) {
+  ${S} [data-bui-search-grid="true"],
+  ${S} .video-list {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 1100px) {
+  ${S} [data-bui-search-grid="true"],
+  ${S} .video-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  ${S} [data-bui-search-grid="true"],
+  ${S} .video-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+${S} [data-bui-search-grid="true"] > *,
+${S} .video-list > * {
+  width: auto !important;
+  max-width: none !important;
+  flex: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+${S} .bili-video-card {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 10px !important;
+  height: 100% !important;
+  box-sizing: border-box !important;
+  transition: transform 0.18s ease, border-color 0.18s ease !important;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 256px;
+}
+
+${S} .bili-video-card:hover {
+  transform: translateY(-3px) !important;
+  border-color: var(--bui-accent-border) !important;
+}
+
+${S} .bili-video-card__image,
+${S} .bili-video-card__wrap .bili-video-card__image--wrap {
+  border-radius: 11px !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+${S} .bili-video-card__info--tit,
+${S} .bili-video-card__info--tit a {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .bili-video-card__info--tit a:hover {
+  color: var(--bui-accent) !important;
+}
+
+${S} .bili-video-card__info--bottom,
+${S} .bili-video-card__info--author,
+${S} .bili-video-card__info--date {
+  color: var(--bui-text-3) !important;
+}
+
+/* Dark-mode safe OKLCH keyword highlighting */
+${S} em.keyword {
+  color: var(--bui-accent) !important;
+  font-style: normal !important;
+  font-weight: 700 !important;
+}
+
+/* Non-video cards (Bangumi/Media, Users, Live) */
+${S} .media-card,
+${S} .b-user-info-card,
+${S} .bili-live-card {
+  background: var(--bui-glass-bg) !important;
+  backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  padding: 14px !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} .media-card-content-head-title,
+${S} .b-user-info-card h2 {
+  color: var(--bui-text-1) !important;
+}
+
+/* Pagination Pills */
+${S} .vui_pagenation--btns .vui_button {
+  background: var(--bui-glass-bg-elevated) !important;
+  border: 1px solid var(--bui-btn-secondary-border) !important;
+  border-radius: 10px !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} .vui_pagenation--btns .vui_button--active {
+  background: var(--bui-accent) !important;
+  border-color: var(--bui-accent) !important;
+  color: var(--bui-accent-fg) !important;
+}
+
+/* Delegated hover inline preview overlay on Search video cards */
+.bui-search-preview-video {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  z-index: 6 !important;
+  pointer-events: none !important;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.bui-search-preview-video.is-playing {
+  opacity: 1;
+}
+
+.bui-search-preview-bar {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  height: 3px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  z-index: 7 !important;
+  pointer-events: none !important;
+}
+
+.bui-search-preview-fill {
+  height: 100% !important;
+  width: 0%;
+  background: var(--bui-accent) !important;
+  transition: width 0.2s linear;
+}
+`.trim();
+}

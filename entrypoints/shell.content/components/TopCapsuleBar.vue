@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { PageId } from '../../../src/adapters/registry';
+import { extractSearchKeywordFromUrl } from '../../../src/adapters/search/search-adapter';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
 import { SEARCH_HISTORY_STORAGE_KEY } from '../../../src/stores/settings';
 import type { BiliUiSettings } from '../../../src/stores/settings-schema';
@@ -15,6 +16,7 @@ import { isEditableTarget } from '../../../src/utils/dom';
 
 const props = defineProps<{
   activePage: PageId | null;
+  currentUrl?: string;
   settings: BiliUiSettings;
   drawerOpen: boolean;
 }>();
@@ -187,12 +189,19 @@ function handleScroll() {
   lastScrollY = y;
 }
 
-onMounted(() => {
-  if (window.location.hostname === 'search.bilibili.com') {
-    const kw = new URLSearchParams(window.location.search).get('keyword');
-    if (kw) searchQuery.value = kw;
-  }
+watch(
+  () => props.currentUrl,
+  (url) => {
+    if (!url || searchFocused.value) return;
+    const kw = extractSearchKeywordFromUrl(url);
+    if (kw !== null) {
+      searchQuery.value = kw;
+    }
+  },
+  { immediate: true },
+);
 
+onMounted(() => {
   void loadSearchHistory();
   void proxyCall<UnreadCountData>({ type: 'bui:unread-count' }).then((data) => {
     if (data) unread.value = data;
