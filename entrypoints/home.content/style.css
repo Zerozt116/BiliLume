@@ -638,3 +638,65 @@
   background: var(--bui-accent);
   color: var(--bui-accent-fg);
 }
+
+.bui-floating-refresh-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2147482999;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--bui-glass-bg-elevated);
+  backdrop-filter: blur(var(--bui-glass-blur));
+  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  border: 1px solid var(--bui-accent-border);
+  box-shadow: var(--bui-glass-shadow), 0 6px 20px rgba(15, 23, 42, 0.12);
+  color: var(--bui-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(14px) scale(0.95);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.bui-floating-refresh-btn.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.bui-floating-refresh-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bui-accent);
+  transition: color 0.15s ease;
+}
+
+.bui-floating-refresh-btn.is-visible:hover:not(:disabled) {
+  background: var(--bui-accent);
+  border-color: var(--bui-accent);
+  color: var(--bui-accent-fg);
+  box-shadow: 0 6px 18px var(--bui-accent-glow);
+  transform: translateY(-2px) scale(1);
+}
+
+.bui-floating-refresh-btn.is-visible:hover:not(:disabled) .bui-floating-refresh-icon {
+  color: var(--bui-accent-fg);
+}
+
+.bui-floating-refresh-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}

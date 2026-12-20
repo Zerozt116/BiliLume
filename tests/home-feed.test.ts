@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import HomeApp from '../entrypoints/home.content/HomeApp.vue';
 import {
   filterHomeCards,
   formatCount,
@@ -253,5 +256,81 @@ describe('filterHomeCards & LRU dismissed BVIDs', () => {
       new Set(),
     );
     expect(filtered).toHaveLength(0);
+  });
+});
+
+describe('HomeApp floating refresh button on scroll', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
+  });
+
+  it('shows floating refresh button after scrolling down and refreshes feed + scrolls to top on click', async () => {
+    const sendMessageMock = vi.fn().mockResolvedValue({
+      ok: true,
+      data: { cards: [], hasMore: false },
+    });
+    const scrollToMock = vi.fn();
+
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({}),
+          set: vi.fn().mockResolvedValue(undefined),
+          remove: vi.fn().mockResolvedValue(undefined),
+        },
+        onChanged: { addListener: vi.fn() },
+      },
+      runtime: { sendMessage: sendMessageMock },
+    });
+    vi.stubGlobal('scrollTo', scrollToMock);
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
+
+    const wrapper = mount(HomeApp, {
+      props: {
+        currentUrl: 'https://www.bilibili.com/',
+        systemPrefersDark: false,
+        updateShadowTokens: vi.fn(),
+      },
+    });
+    await nextTick();
+    await Promise.resolve();
+    await nextTick();
+
+    const fab = wrapper.find('.bui-floating-refresh-btn');
+    expect(fab.exists()).toBe(true);
+    expect(fab.classes()).not.toContain('is-visible');
+
+    // Scroll down past threshold -> floating refresh button becomes visible
+    Object.defineProperty(window, 'scrollY', { value: 480, configurable: true, writable: true });
+    window.dispatchEvent(new Event('scroll'));
+    await nextTick();
+
+    expect(fab.classes()).toContain('is-visible');
+    expect(fab.text()).toContain('刷新推荐');
+
+    const prevCalls = sendMessageMock.mock.calls.length;
+    await fab.trigger('click');
+    await nextTick();
+
+    expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    expect(sendMessageMock.mock.calls.length).toBe(prevCalls + 1);
+    expect(sendMessageMock).toHaveBeenLastCalledWith({
+      type: 'bui:home-feed',
+      tab: 'recommend',
+      page: 1,
+      offset: '',
+    });
+
+    wrapper.unmount();
   });
 });

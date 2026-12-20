@@ -46,8 +46,11 @@ const hasMore = ref(true);
 const currentPage = ref(1);
 const nextOffset = ref('');
 
+const FLOATING_REFRESH_SCROLL_Y = 320;
 const filterOpen = ref(false);
 const nativePeek = ref(false);
+const scrolledPastThreshold = ref(false);
+const showFloatingRefresh = computed(() => !nativePeek.value && scrolledPastThreshold.value);
 const dismissedBvids = ref<string[]>([]);
 const watchLaterAdded = ref<Set<string>>(new Set());
 const activePreviewBvid = ref('');
@@ -193,6 +196,7 @@ function refreshCurrentTab() {
 function setNativePeek(val: boolean) {
   nativePeek.value = val;
   if (val) {
+    scrolledPastThreshold.value = false;
     document.documentElement.dataset.buiHomeNative = 'true';
     document.documentElement.dataset.buiNativePeek = 'true';
   } else {
@@ -264,6 +268,14 @@ function clearDismissed() {
   showToast({ message: '已清空本地隐藏记录' });
 }
 
+function handleScroll() {
+  if (!isHomeActive.value || nativePeek.value) {
+    scrolledPastThreshold.value = false;
+    return;
+  }
+  scrolledPastThreshold.value = window.scrollY > FLOATING_REFRESH_SCROLL_Y;
+}
+
 function handleKeydown(e: KeyboardEvent) {
   if (!isHomeActive.value || nativePeek.value) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -289,6 +301,7 @@ watch(
       feedRequestSeq++;
       activePreviewBvid.value = '';
       filterOpen.value = false;
+      scrolledPastThreshold.value = false;
       setNativePeek(false);
       return;
     }
@@ -315,11 +328,14 @@ watch(sentinelRef, (el) => {
 
 onMounted(() => {
   void loadDismissed();
+  handleScroll();
   window.addEventListener('keydown', handleKeydown, true);
+  window.addEventListener('scroll', handleScroll, { passive: true });
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown, true);
+  window.removeEventListener('scroll', handleScroll);
   observer?.disconnect();
   if (toastTimer) window.clearTimeout(toastTimer);
   document.documentElement.removeAttribute('data-bui-home-native');
@@ -463,6 +479,23 @@ onBeforeUnmount(() => {
           <span v-else style="font-size: 12px; color: var(--bui-text-3)">已展示当前全部内容</span>
         </div>
       </template>
+
+      <!-- Floating Refresh Pill (appears after scrolling past first screen) -->
+      <button
+        type="button"
+        class="bui-floating-refresh-btn"
+        :class="{ 'is-visible': showFloatingRefresh }"
+        :tabindex="showFloatingRefresh ? 0 : -1"
+        :aria-hidden="!showFloatingRefresh"
+        :disabled="loading"
+        title="刷新推荐内容并回到顶部（快捷键 R）"
+        @click="refreshCurrentTab"
+      >
+        <span class="bui-floating-refresh-icon">
+          <BuiIcon name="refresh" :size="15" :class="{ 'bui-spin': loading }" />
+        </span>
+        <span>{{ activeTab === 'recommend' ? '刷新推荐' : '换一换' }}</span>
+      </button>
 
       <!-- Dismissal / WatchLater Toast -->
       <div v-if="toast" class="bui-toast" role="status">
