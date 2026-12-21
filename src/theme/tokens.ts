@@ -149,6 +149,9 @@ export function deriveThemePalette(
     '--bui-divider': isLight ? 'rgba(15, 23, 42, 0.09)' : 'rgba(255, 255, 255, 0.10)',
     '--bui-btn-secondary-bg': isLight ? 'rgba(15, 23, 42, 0.07)' : 'rgba(255, 255, 255, 0.10)',
     '--bui-btn-secondary-border': isLight ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.22)',
+    '--bui-popover-bg': isLight ? 'rgba(250, 251, 255, 0.97)' : 'rgba(26, 31, 44, 0.97)',
+    '--bui-popover-subtle': isLight ? 'rgba(240, 243, 250, 0.98)' : 'rgba(19, 23, 34, 0.98)',
+    '--bui-popover-hover': isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.11)',
 
     '--bui-ambient-1': ambient1,
     '--bui-ambient-2': ambient2,
@@ -162,8 +165,8 @@ export function deriveThemePalette(
 
 function serializeVars(vars: Record<string, string>): string {
   return Object.entries(vars)
-    .map(([k, v]) => `  ${k}: ${v};`)
-    .join('\n');
+    .map(([k, v]) => `${k}: ${v};`)
+    .join('');
 }
 
 export function resolveColorMode(
@@ -205,35 +208,36 @@ export function buildHostThemeCss(
     glassBlurLevel: settings.theme.glassBlurLevel,
   });
 
-  const nativeBridge = `
-  --brand_pink: var(--bui-accent);
-  --Pi5: var(--bui-accent);
-  --Pi6: var(--bui-accent-hover);
-  --brand_blue: var(--bui-accent);
-  --Lb5: var(--bui-accent);
-  --Lb5_u: var(--bui-accent);
-  --Lb6: var(--bui-accent-hover);
-  --bg1: var(--bui-bg-canvas);
-  --bg2: var(--bui-glass-bg);
-  --bg3: var(--bui-glass-bg-elevated);
-  --bg1_float: var(--bui-glass-bg-elevated);
-  --bg2_float: var(--bui-glass-bg);
-  --vui_bg1: var(--bui-glass-bg-elevated);
-  --vui_bg2: var(--bui-glass-bg);
-  --vui_bg3: var(--bui-bg-canvas);
-  --graph_bg_regular: var(--bui-glass-bg);
-  --graph_bg_thin: var(--bui-glass-bg);
-  --graph_bg_thick: var(--bui-glass-bg-elevated);
-  --text1: var(--bui-text-1);
-  --text2: var(--bui-text-2);
-  --text3: var(--bui-text-3);
-  --text4: var(--bui-text-3);
-  --graph_weak: var(--bui-text-3);
-  --graph_icon: var(--bui-text-2);
-  --line_regular: var(--bui-divider);
-  --line_light: var(--bui-divider);
-  --line_bold: var(--bui-divider);
-  --brand_pink_thin: var(--bui-accent-soft);`;
+  const nativeBridge = [
+    '--brand_pink: var(--bui-accent);',
+    '--Pi5: var(--bui-accent);',
+    '--Pi6: var(--bui-accent-hover);',
+    '--brand_blue: var(--bui-accent);',
+    '--Lb5: var(--bui-accent);',
+    '--Lb5_u: var(--bui-accent);',
+    '--Lb6: var(--bui-accent-hover);',
+    '--bg1: var(--bui-bg-canvas);',
+    '--bg2: var(--bui-glass-bg);',
+    '--bg3: var(--bui-glass-bg-elevated);',
+    '--bg1_float: var(--bui-glass-bg-elevated);',
+    '--bg2_float: var(--bui-glass-bg);',
+    '--vui_bg1: var(--bui-glass-bg-elevated);',
+    '--vui_bg2: var(--bui-glass-bg);',
+    '--vui_bg3: var(--bui-bg-canvas);',
+    '--graph_bg_regular: var(--bui-glass-bg);',
+    '--graph_bg_thin: var(--bui-glass-bg);',
+    '--graph_bg_thick: var(--bui-glass-bg-elevated);',
+    '--text1: var(--bui-text-1);',
+    '--text2: var(--bui-text-2);',
+    '--text3: var(--bui-text-3);',
+    '--text4: var(--bui-text-3);',
+    '--graph_weak: var(--bui-text-3);',
+    '--graph_icon: var(--bui-text-2);',
+    '--line_regular: var(--bui-divider);',
+    '--line_light: var(--bui-divider);',
+    '--line_bold: var(--bui-divider);',
+    '--brand_pink_thin: var(--bui-accent-soft);',
+  ].join('');
 
   return `
 html[data-bui-active="true"][data-bui-theme="light"] {

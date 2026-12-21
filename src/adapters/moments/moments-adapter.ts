@@ -1,3 +1,8 @@
+import {
+  injectCommentsShadowStyles,
+  removeCommentsShadowStyles,
+} from '../../utils/comments-shadow';
+
 export const MOMENTS_STYLE_ELEMENT_ID = 'bui-moments-styles';
 export const MOMENTS_COMMENTS_SHADOW_ATTR = 'data-bui-moments-comments-shadow';
 
@@ -5,18 +10,6 @@ const VIDEO_DYNAMIC_SELECTOR =
   '.bili-dyn-card-video, .bili-dyn-card-pgc, a[href*="/video/"], a[href*="/bangumi/play/"]';
 const AD_DYNAMIC_SELECTOR =
   '.bili-dyn-ads, [class*="dyn-ad"], a[href*="cm.bilibili.com"], .bili-dyn-item__ornament--ad';
-
-const MOMENTS_COMMENTS_SHADOW_CSS = `
-:host {
-  background: transparent !important;
-}
-bili-comments-notice,
-#notice,
-.activity-notice,
-[class*="activity-notice"] {
-  display: none !important;
-}
-`.trim();
 
 /**
  * Non-invasively tags non-video & commercial ad dynamic items and injects
@@ -40,17 +33,7 @@ export function tagMomentsDomStructure(doc: Document = document): void {
     }
   }
 
-  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
-  for (const host of Array.from(commentHosts)) {
-    const shadow = host.shadowRoot;
-    if (!shadow) continue;
-    if (!shadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}="true"]`)) {
-      const style = doc.createElement('style');
-      style.setAttribute(MOMENTS_COMMENTS_SHADOW_ATTR, 'true');
-      style.textContent = MOMENTS_COMMENTS_SHADOW_CSS;
-      shadow.appendChild(style);
-    }
-  }
+  injectCommentsShadowStyles(doc, MOMENTS_COMMENTS_SHADOW_ATTR);
 }
 
 /**
@@ -95,10 +78,7 @@ export function hasMomentsVideoTab(doc: Document = document): boolean {
 }
 
 export function removeMomentsCommentsShadowStyles(doc: Document = document): void {
-  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
-  for (const host of Array.from(commentHosts)) {
-    host.shadowRoot?.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)?.remove();
-  }
+  removeCommentsShadowStyles(doc, MOMENTS_COMMENTS_SHADOW_ATTR);
 }
 
 /**
@@ -210,10 +190,224 @@ ${S} .bili-dyn-up-list {
   box-shadow: var(--bui-glass-shadow) !important;
   margin-bottom: 14px !important;
   color: var(--bui-text-1) !important;
+  box-sizing: border-box !important;
+}
+
+${S} .bili-dyn-publishing {
+  padding: 16px 18px !important;
+}
+
+${S} .bili-dyn-publishing__content,
+${S} .bili-dyn-publishing__editor,
+${S} .bili-dyn-publishing__bd,
+${S} .bili-dyn-publishing__footer,
+${S} .bili-dyn-publishing__tools,
+${S} .bili-dyn-publishing__header {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--bui-text-1) !important;
+}
+
+/* Topic selector pill ("选择话题") inside composer */
+${S} .bili-dyn-publishing__topic,
+${S} .bili-topic-selector,
+${S} .bili-dyn-publishing [class*="topic-select"] {
+  background: var(--bui-btn-secondary-bg) !important;
+  background-color: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 999px !important;
+  color: var(--bui-text-2) !important;
+  -webkit-text-fill-color: var(--bui-text-2) !important;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
+}
+
+${S} .bili-dyn-publishing__topic:hover,
+${S} .bili-topic-selector:hover,
+${S} .bili-dyn-publishing [class*="topic-select"]:hover,
+${S} .bili-dyn-publishing__topic.active,
+${S} .bili-topic-selector.active {
+  background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
+  color: var(--bui-accent) !important;
+  -webkit-text-fill-color: var(--bui-accent) !important;
+}
+
+${S} :is(.bili-dyn-publishing__topic, .bili-topic-selector) :is(span, div, p) {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+}
+
+/* Composer title & rich-text editor box (high-contrast in dark & light themes) */
+${S} .bili-dyn-publishing__title,
+${S} .bili-dyn-publishing__title input {
+  background: transparent !important;
+  border-color: var(--bui-divider) !important;
+  color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
+}
+
+${S} .bili-dyn-publishing .bili-rich-textarea,
+${S} .bili-dyn-publishing__input {
+  background: var(--bui-btn-secondary-bg) !important;
+  background-color: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+  color: var(--bui-text-1) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease !important;
+}
+
+${S} .bili-dyn-publishing .bili-rich-textarea:focus-within,
+${S} .bili-dyn-publishing__input:focus-within {
+  background: var(--bui-glass-bg-elevated) !important;
+  border-color: var(--bui-accent-border) !important;
+  box-shadow: 0 0 0 3px var(--bui-accent-soft) !important;
+}
+
+${S} .bili-dyn-publishing .bili-rich-textarea__inner,
+${S} .bili-dyn-publishing .bili-rich-textarea__inner *,
+${S} .bili-dyn-publishing [contenteditable],
+${S} .bili-dyn-publishing [contenteditable] *,
+${S} .bili-dyn-publishing textarea,
+${S} .bili-dyn-publishing input {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
+  caret-color: var(--bui-accent) !important;
+}
+
+${S} .bili-dyn-publishing .bili-rich-textarea :is([class*="topic"], [class*="at"], a) {
+  color: var(--bui-accent) !important;
+  -webkit-text-fill-color: var(--bui-accent) !important;
+}
+
+${S} .bili-dyn-publishing .bili-rich-textarea__inner::before,
+${S} .bili-dyn-publishing .bili-rich-textarea__inner:empty::before,
+${S} .bili-dyn-publishing .bili-rich-textarea [data-placeholder]::before,
+${S} .bili-dyn-publishing textarea::placeholder,
+${S} .bili-dyn-publishing input::placeholder,
+${S} .bili-dyn-publishing [class*="placeholder"] {
+  color: var(--bui-text-2) !important;
+  -webkit-text-fill-color: var(--bui-text-2) !important;
+  opacity: 0.82 !important;
+}
+
+/* Composer toolbar icons, word counter, visibility setting & submit button */
+${S} .bili-dyn-publishing__action,
+${S} .bili-dyn-publishing__launcher,
+${S} .bili-dyn-publishing__setting,
+${S} .bili-dyn-publishing__tools [class*="icon"],
+${S} .bili-dyn-publishing__tools button {
+  color: var(--bui-text-2) !important;
+  -webkit-text-fill-color: var(--bui-text-2) !important;
+  transition: color 0.15s ease, background 0.15s ease !important;
+}
+
+${S} .bili-dyn-publishing__action:hover,
+${S} .bili-dyn-publishing__action.active,
+${S} .bili-dyn-publishing__launcher:hover,
+${S} .bili-dyn-publishing__setting:hover,
+${S} .bili-dyn-publishing__tools button:hover {
+  color: var(--bui-accent) !important;
+  -webkit-text-fill-color: var(--bui-accent) !important;
+  background: var(--bui-accent-soft) !important;
+  border-radius: 8px !important;
+}
+
+${S} .bili-dyn-publishing__words,
+${S} .bili-dyn-publishing [class*="word-count"],
+${S} .bili-dyn-publishing [class*="char-count"] {
+  color: var(--bui-text-3) !important;
+  -webkit-text-fill-color: var(--bui-text-3) !important;
+}
+
+${S} .bili-dyn-publishing svg {
+  color: currentColor !important;
+}
+
+${S} .bili-dyn-publishing svg [fill]:not([fill="none"]),
+${S} .bili-dyn-publishing svg:not([fill="none"]) path:not([fill="none"]):not([stroke]) {
+  fill: currentColor !important;
+}
+
+${S} .bili-dyn-publishing svg [stroke]:not([stroke="none"]) {
+  stroke: currentColor !important;
+}
+
+${S} .bili-dyn-publishing__submit,
+${S} .bili-dyn-publishing__action.submit,
+${S} .bili-dyn-publishing button[class*="submit"],
+${S} .bili-dyn-publishing .bili-button--primary {
+  background: var(--bui-accent) !important;
+  background-color: var(--bui-accent) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  color: var(--bui-accent-fg) !important;
+  -webkit-text-fill-color: var(--bui-accent-fg) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 3px 10px var(--bui-accent-soft) !important;
+  transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+${S} .bili-dyn-publishing__submit:hover:not(.disabled):not(:disabled),
+${S} .bili-dyn-publishing__action.submit:hover:not(.disabled):not(:disabled),
+${S} .bili-dyn-publishing button[class*="submit"]:hover:not(.disabled):not(:disabled),
+${S} .bili-dyn-publishing .bili-button--primary:hover:not(.disabled):not(:disabled) {
+  background: var(--bui-accent-hover) !important;
+  background-color: var(--bui-accent-hover) !important;
+  transform: translateY(-0.5px);
+}
+
+${S} .bili-dyn-publishing__submit.disabled,
+${S} .bili-dyn-publishing__submit:disabled,
+${S} .bili-dyn-publishing__action.submit.disabled,
+${S} .bili-dyn-publishing button[class*="submit"]:disabled,
+${S} .bili-dyn-publishing .bili-button--primary.disabled,
+${S} .bili-dyn-publishing .bili-button--primary:disabled {
+  background: var(--bui-btn-secondary-bg) !important;
+  background-color: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  color: var(--bui-text-3) !important;
+  -webkit-text-fill-color: var(--bui-text-3) !important;
+  box-shadow: none !important;
+  opacity: 0.78 !important;
+}
+
+/* Horizontal UP Avatar Quick-Filter Strip */
+${S} .bili-dyn-up-list {
+  padding: 14px 16px !important;
+}
+
+${S} .bili-dyn-up-list__window::before,
+${S} .bili-dyn-up-list__window::after,
+${S} .bili-dyn-up-list__mask {
+  background: none !important;
+  display: none !important;
+}
+
+${S} .bili-dyn-up-list__nav,
+${S} .bili-dyn-up-list [class*="up-list__nav"],
+${S} .bili-dyn-up-list__btn {
+  background: var(--bui-popover-bg) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 999px !important;
+  color: var(--bui-text-1) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+}
+
+${S} .bili-dyn-up-list__item__face.all {
+  background: var(--bui-accent-soft) !important;
+  color: var(--bui-accent) !important;
 }
 
 ${S} .bili-dyn-up-list__item__name {
   color: var(--bui-text-2) !important;
+  transition: color 0.15s ease !important;
+}
+
+${S} .bili-dyn-up-list__item:hover .bili-dyn-up-list__item__name {
+  color: var(--bui-text-1) !important;
 }
 
 ${S} .bili-dyn-up-list__item.active .bili-dyn-up-list__item__face {
@@ -298,6 +492,25 @@ ${S} .bili-dyn-list-tabs__item::before {
 }
 
 /* ===== 4. CENTERED FROSTED DYNAMIC CARDS (SINGLE-LAYER BLUR, 120HZ) ===== */
+${S} .bili-dyn-list-notification,
+${S} .bili-dyn-new-notice,
+${S} [class*="dyn-list-notification"] {
+  background: var(--bui-popover-bg) !important;
+  border: 1px solid var(--bui-accent-border) !important;
+  border-radius: 999px !important;
+  color: var(--bui-accent) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  font-weight: 600 !important;
+}
+
+${S} .bili-dyn-list-no-more,
+${S} .bili-dyn-empty,
+${S} .bili-dyn-list-loading,
+${S} .bili-dyn-list__status {
+  background: transparent !important;
+  color: var(--bui-text-3) !important;
+}
+
 ${S} .bili-dyn-item {
   background: var(--bui-glass-bg) !important;
   backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
@@ -307,24 +520,50 @@ ${S} .bili-dyn-item {
   box-shadow: var(--bui-glass-shadow) !important;
   margin-bottom: 14px !important;
   color: var(--bui-text-1) !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+${S} .bili-dyn-item:hover {
+  border-color: var(--bui-accent-border) !important;
 }
 
 ${S} .bili-dyn-title__text:not(.bili-dyn-title__text--vip) {
   color: var(--bui-text-1) !important;
 }
 
-${S} .bili-dyn-time {
+${S} .bili-dyn-time,
+${S} .bili-dyn-item__desc {
   color: var(--bui-text-3) !important;
 }
 
+${S} .bili-dyn-more__btn {
+  color: var(--bui-text-2) !important;
+}
+
+${S} .bili-dyn-more__btn:hover {
+  color: var(--bui-accent) !important;
+}
+
+${S} .bili-rich-text,
 ${S} .bili-rich-text__content,
-${S} .bili-dyn-content {
+${S} .bili-dyn-content,
+${S} .dyn-card-opus__title,
+${S} .bili-dyn-card-opus__title {
   color: var(--bui-text-1) !important;
+}
+
+${S} .dyn-card-opus__summary,
+${S} .bili-dyn-card-opus__summary,
+${S} .bili-dyn-card-invalid {
+  color: var(--bui-text-2) !important;
 }
 
 ${S} .bili-rich-text-topic,
 ${S} .bili-rich-text-module.at,
-${S} .bili-rich-text-link {
+${S} .bili-rich-text-link,
+${S} .bili-rich-text__action,
+${S} .dyn-card-opus__action,
+${S} .bili-dyn-orig-author__name {
   color: var(--bui-accent) !important;
 }
 
@@ -335,6 +574,7 @@ ${S} .bili-dyn-quote {
   border: 1px solid var(--bui-divider) !important;
   border-radius: 14px !important;
   padding: 12px 14px !important;
+  color: var(--bui-text-1) !important;
 }
 
 ${S} .bili-dyn-card-video,
@@ -343,22 +583,82 @@ ${S} .bili-dyn-card-article,
 ${S} .bili-dyn-card-music,
 ${S} .bili-dyn-card-common,
 ${S} .bili-dyn-card-live,
-${S} .bili-dyn-card-opus {
+${S} .bili-dyn-card-opus,
+${S} .dyn-card-opus,
+${S} .bili-dyn-card-reserve,
+${S} .dyn-reserve,
+${S} .bili-dyn-card-vote,
+${S} .dyn-vote,
+${S} .bili-dyn-card-goods,
+${S} .dyn-goods,
+${S} .bili-dyn-card-ugc,
+${S} .bili-dyn-card-medialist,
+${S} .bili-dyn-card-audio,
+${S} .bili-dyn-upower-lottery,
+${S} .dyn-upower-lottery {
   background: var(--bui-glass-bg-elevated) !important;
+  background-color: var(--bui-glass-bg-elevated) !important;
   border: 1px solid var(--bui-divider) !important;
   border-radius: 14px !important;
   overflow: hidden !important;
+  color: var(--bui-text-1) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+${S} :is(.bili-dyn-card-video, .bili-dyn-card-pgc, .bili-dyn-card-article, .bili-dyn-card-music, .bili-dyn-card-common, .bili-dyn-card-live, .bili-dyn-card-reserve, .dyn-reserve):hover {
+  border-color: var(--bui-accent-border) !important;
+}
+
+/* Neutralize hardcoded white/light inner card bodies so dark-mode text is always legible */
+${S} [class*="bili-dyn-card-"] :is([class*="__body"], [class*="__info"], [class*="__content"], [class*="__main"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+${S} .bili-dyn-card-video__cover {
+  overflow: hidden !important;
+}
+
+${S} .bili-dyn-card-video__cover img {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+${S} .bili-dyn-card-video:hover .bili-dyn-card-video__cover img {
+  transform: scale(1.03);
 }
 
 ${S} .bili-dyn-card-video__title,
 ${S} .bili-dyn-card-pgc__title,
-${S} .bili-dyn-card-article__title {
+${S} .bili-dyn-card-article__title,
+${S} .bili-dyn-card-common__title,
+${S} .bili-dyn-card-live__title,
+${S} .bili-dyn-card-reserve__title,
+${S} .dyn-reserve__title,
+${S} .bili-dyn-card-vote__title,
+${S} .dyn-vote__title {
   color: var(--bui-text-1) !important;
 }
 
 ${S} .bili-dyn-card-video__desc,
 ${S} .bili-dyn-card-video__stat,
-${S} .bili-dyn-card-pgc__desc {
+${S} .bili-dyn-card-pgc__desc,
+${S} .bili-dyn-card-article__desc,
+${S} .bili-dyn-card-common__desc,
+${S} .bili-dyn-card-live__desc,
+${S} .bili-dyn-card-reserve__desc,
+${S} .dyn-reserve__desc,
+${S} .bili-dyn-card-vote__desc,
+${S} .dyn-vote__desc {
+  color: var(--bui-text-2) !important;
+}
+
+/* Topic / game / location tag pills on dynamic cards */
+${S} .bili-dyn-tag,
+${S} .dyn-tag,
+${S} .bili-dyn-item [class*="additional-bar"] {
+  background: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 999px !important;
   color: var(--bui-text-2) !important;
 }
 
@@ -369,14 +669,30 @@ ${S} .bili-dyn-gallery {
   overflow: hidden !important;
 }
 
-${S} .bili-dyn-action,
 ${S} .bili-dyn-item__footer {
   color: var(--bui-text-2) !important;
+  border-top-color: var(--bui-divider) !important;
 }
 
-${S} .bili-dyn-action:hover,
+${S} .bili-dyn-action {
+  color: var(--bui-text-2) !important;
+  border-radius: 999px !important;
+  padding: 4px 12px !important;
+  transition: color 0.15s ease, background 0.15s ease !important;
+}
+
+${S} .bili-dyn-action:hover {
+  background: var(--bui-accent-soft) !important;
+  color: var(--bui-accent) !important;
+}
+
 ${S} .bili-dyn-action.active {
   color: var(--bui-accent) !important;
+  font-weight: 600 !important;
+}
+
+${S} .bili-dyn-action svg {
+  color: currentColor !important;
 }
 
 /* Inline expanded comments inside dynamic cards */
@@ -386,7 +702,8 @@ ${S} bili-comments {
   --bg1: transparent;
   --bg2: var(--bui-btn-secondary-bg);
   --bg3: var(--bui-glass-bg-elevated);
-  --bg1_float: var(--bui-glass-bg-elevated);
+  --bg1_float: var(--bui-popover-bg);
+  --bg2_float: var(--bui-popover-subtle);
   --graph_bg_regular: var(--bui-btn-secondary-bg);
   --graph_bg_thin: var(--bui-btn-secondary-bg);
   --text1: var(--bui-text-1);
@@ -404,13 +721,13 @@ ${S} .bili-dyn-item__panel {
   border-top: 1px solid var(--bui-divider) !important;
 }
 
-/* Dark-mode safe modals & popovers on t.bilibili.com */
+/* Dark-mode safe modals, emoji pickers, topic/mention panels & popovers on t.bilibili.com */
 ${S} .bili-modal,
 ${S} .vui_dialog,
 ${S} .vui_popover-content,
 ${S} .bili-dyn-more__menu,
 ${S} [role="dialog"] {
-  background: var(--bui-glass-bg-elevated) !important;
+  background: var(--bui-popover-bg) !important;
   backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
@@ -418,7 +735,29 @@ ${S} [role="dialog"] {
   color: var(--bui-text-1) !important;
   box-shadow: var(--bui-glass-shadow) !important;
 }
-${S} .bili-dyn-item :is(.bili-dyn-more__menu, .vui_popover-content) {
+
+${S} .bili-emoji-picker,
+${S} .bili-dyn-emoji,
+${S} .bili-dyn-publishing__emoji,
+${S} .emoji-panel,
+${S} .emoji-box,
+${S} .bili-topic-search,
+${S} .bili-dyn-topic-panel,
+${S} .bili-at-popup,
+${S} .bili-dyn-at-panel,
+${S} :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-panel"], [class*="at-panel"]):not(button):not([role="button"]):not([class*="btn"]) {
+  background: var(--bui-popover-bg) !important;
+  background-color: var(--bui-popover-bg) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  color: var(--bui-text-1) !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+${S} .bili-dyn-item :is(.bili-dyn-more__menu, .vui_popover-content),
+${S} .bili-dyn-publishing :is(.vui_popover-content, .bili-dyn-more__menu) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

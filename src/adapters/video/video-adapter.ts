@@ -1,3 +1,7 @@
+import {
+  injectCommentsShadowStyles,
+  removeCommentsShadowStyles,
+} from '../../utils/comments-shadow';
 import { isPlayerFullscreen, isPlayerWidescreen } from '../../utils/dom';
 import { resolveBiliPage } from '../registry';
 
@@ -13,18 +17,6 @@ const MAX_HEADER_CLEARANCE_PX = 480;
 const CLUTTER_LINK_SELECTOR =
   'a[href*="live.bilibili.com"], a[href*="game.bilibili.com"], a[href*="cm.bilibili.com"]';
 const REAL_VIDEO_LINK_SELECTOR = 'a[href*="/video/"], a[href*="/list/"], a[href*="/bangumi/"]';
-
-const COMMENTS_SHADOW_CSS = `
-:host {
-  background: transparent !important;
-}
-bili-comments-notice,
-#notice,
-.activity-notice,
-[class*="activity-notice"] {
-  display: none !important;
-}
-`.trim();
 
 /**
  * Extracts a stable per-video/episode key ignoring tracking query params (spm_id_from, vd_source, etc.).
@@ -160,25 +152,11 @@ export function tagVideoDomStructure(doc: Document = document): void {
   }
 
   syncVideoHeaderClearance(doc);
-
-  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
-  for (const host of Array.from(commentHosts)) {
-    const shadow = host.shadowRoot;
-    if (!shadow) continue;
-    if (!shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)) {
-      const style = doc.createElement('style');
-      style.setAttribute(COMMENTS_SHADOW_STYLE_ATTR, 'true');
-      style.textContent = COMMENTS_SHADOW_CSS;
-      shadow.appendChild(style);
-    }
-  }
+  injectCommentsShadowStyles(doc, COMMENTS_SHADOW_STYLE_ATTR);
 }
 
 export function removeVideoCommentsShadowStyles(doc: Document = document): void {
-  const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
-  for (const host of Array.from(commentHosts)) {
-    host.shadowRoot?.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)?.remove();
-  }
+  removeCommentsShadowStyles(doc, COMMENTS_SHADOW_STYLE_ATTR);
 }
 
 /**
@@ -436,7 +414,8 @@ ${S} bili-comments {
   --bg1: transparent;
   --bg2: var(--bui-btn-secondary-bg);
   --bg3: var(--bui-glass-bg-elevated);
-  --bg1_float: var(--bui-glass-bg-elevated);
+  --bg1_float: var(--bui-popover-bg);
+  --bg2_float: var(--bui-popover-subtle);
   --graph_bg_regular: var(--bui-btn-secondary-bg);
   --graph_bg_thin: var(--bui-btn-secondary-bg);
   --text1: var(--bui-text-1);
@@ -453,6 +432,29 @@ ${S} bili-comments {
 ${S} .bb-comment,
 ${S} .comment-container {
   background: transparent !important;
+}
+
+/* Opaque-frosted surface for light-DOM comment emoji pickers (no nested backdrop-filter) */
+${S} .emoji-panel,
+${S} .emoji-box,
+${S} .emoji-wrap,
+${S} .comment-emoji-box,
+${S} .bili-emoji,
+${S} .bili-emoji-picker,
+${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is([class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]):not(button):not([role="button"]):not([class*="btn"]) {
+  background: var(--bui-popover-bg) !important;
+  background-color: var(--bui-popover-bg) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bui-glass-shadow) !important;
+  color: var(--bui-text-1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+${S} :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker) :is(.emoji-tabs, .emoji-tab-wrap, .tabs, .tab-bar) {
+  background: var(--bui-popover-subtle) !important;
+  border-top: 1px solid var(--bui-divider) !important;
 }
 
 /* ===== 3. RIGHT COLUMN FROSTED CARDS ===== */

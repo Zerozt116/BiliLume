@@ -95,6 +95,13 @@ describe('tagVideoDomStructure & untagVideoDomStructure', () => {
     const commentsEl = document.createElement('bili-comments');
     const shadow = commentsEl.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<div id="notice">Activity</div><div id="contents">Comments</div>';
+    const boxEl = document.createElement('bili-comment-box');
+    const boxShadow = boxEl.attachShadow({ mode: 'open' });
+    const emojiPickerEl = document.createElement('bili-comment-emoji-picker');
+    const emojiShadow = emojiPickerEl.attachShadow({ mode: 'open' });
+    emojiShadow.innerHTML = '<div id="picker"><div id="tabs"></div></div>';
+    boxShadow.appendChild(emojiPickerEl);
+    shadow.appendChild(boxEl);
     document.body.appendChild(commentsEl);
 
     const styleEl = document.createElement('style');
@@ -109,9 +116,17 @@ describe('tagVideoDomStructure & untagVideoDomStructure', () => {
     expect(injectedStyles.length).toBe(1);
     expect(injectedStyles[0]?.textContent).toContain('bili-comments-notice');
     expect(injectedStyles[0]?.textContent).toContain('background: transparent !important');
+    const boxStyles = boxShadow.querySelectorAll(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`);
+    expect(boxStyles.length).toBe(1);
+    expect(boxStyles[0]?.textContent).toContain('--bui-popover-bg');
+    const emojiStyles = emojiShadow.querySelectorAll(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`);
+    expect(emojiStyles.length).toBe(1);
+    expect(emojiStyles[0]?.textContent).toContain('background: var(--bui-popover-bg');
 
     untagVideoDomStructure(document);
     expect(shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(boxShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(emojiShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
     expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).toBeNull();
     expect(document.documentElement.hasAttribute('data-bui-video-native')).toBe(false);
   });
@@ -205,6 +220,9 @@ describe('buildVideoStyleCss', () => {
     expect(css).toContain('.bpx-player-progress-schedule-current');
     expect(css).toContain('.video-like.on');
     expect(css).toContain('--bg1: transparent');
+    expect(css).toContain('--bg1_float: var(--bui-popover-bg)');
+    expect(css).toContain('.comment-emoji-box');
+    expect(css).toContain('background: var(--bui-popover-bg) !important');
     expect(css).toContain('.video-pod');
     expect(css).toContain('.recommend-list-v1');
     expect(css).toContain('[data-bui-video-clutter="true"]');

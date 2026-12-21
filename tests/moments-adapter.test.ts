@@ -59,6 +59,10 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     const commentsEl = document.createElement('bili-comments');
     const shadow = commentsEl.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<div id="notice">Notice</div>';
+    const pickerEl = document.createElement('bili-comment-emoji-picker');
+    const pickerShadow = pickerEl.attachShadow({ mode: 'open' });
+    pickerShadow.innerHTML = '<div id="picker"></div>';
+    shadow.appendChild(pickerEl);
     document.body.appendChild(commentsEl);
 
     tagMomentsDomStructure(document);
@@ -68,6 +72,9 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     const styles = shadow.querySelectorAll(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}="true"]`);
     expect(styles.length).toBe(1);
     expect(styles[0]?.textContent).toContain('background: transparent !important');
+    const pickerStyles = pickerShadow.querySelectorAll(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}="true"]`);
+    expect(pickerStyles.length).toBe(1);
+    expect(pickerStyles[0]?.textContent).toContain('--bui-popover-bg');
 
     // Recycled ad post becomes normal video post -> stale ad tag must clear
     document.getElementById('ad-post')!.innerHTML =
@@ -75,9 +82,10 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     tagMomentsDomStructure(document);
     expect(document.getElementById('ad-post')?.getAttribute('data-bui-moments-ad')).toBeNull();
 
-    // Native Peek cleanup removes ShadowRoot style
+    // Native Peek cleanup removes ShadowRoot styles recursively
     removeMomentsCommentsShadowStyles(document);
     expect(shadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
+    expect(pickerShadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
   });
 
   it('reads active native moments tab label for video-only sync', () => {
@@ -166,6 +174,13 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-list-tabs__highlight');
     expect(css).toContain('.bili-dyn-list-tabs__item::after');
     expect(css).toContain('.bili-dyn-item');
+    expect(css).toContain('.bili-dyn-publishing .bili-rich-textarea');
+    expect(css).toContain('.bili-dyn-publishing__submit');
+    expect(css).toContain('.bili-dyn-up-list__window::before');
+    expect(css).toContain('.dyn-card-opus__title');
+    expect(css).toContain('.bili-dyn-card-reserve');
+    expect(css).toContain('.bili-dyn-publishing__emoji');
+    expect(css).toContain('--bg1_float: var(--bui-popover-bg)');
     expect(css).toContain('.bili-dyn-card-video');
     expect(css).toContain('.bili-dyn-content__orig');
     expect(css).toContain('[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"]');

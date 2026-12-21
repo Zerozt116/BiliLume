@@ -32,6 +32,7 @@ const ALL_ICONS: BuiIconName[] = [
   'layout',
   'volume-2',
   'volume-x',
+  'arrow-up',
 ];
 
 describe('BuiIcon', () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   buildMomentsStyleCss,
   hasMomentsVideoTab,
@@ -25,6 +25,20 @@ const props = defineProps<{
 const { settings } = useSettingsStore();
 const nativePeek = ref(false);
 const videoOnly = ref(false);
+const showBackToTop = ref(false);
+
+function handleScroll() {
+  showBackToTop.value = window.scrollY > 520;
+}
+
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+onMounted(() => {
+  handleScroll();
+  window.addEventListener('scroll', handleScroll, { passive: true });
+});
 
 const routeState = computed(() => isPageEnabled(props.currentUrl, settings.value));
 const isMomentsActive = computed(
@@ -104,12 +118,23 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', handleScroll);
   untagMomentsDomStructure(document);
 });
 </script>
 
 <template>
   <div v-if="isMomentsActive" class="bui-moments-fab-group">
+    <button
+      v-if="!nativePeek && showBackToTop"
+      type="button"
+      class="bui-moments-icon-btn"
+      title="回到顶部"
+      aria-label="回到顶部"
+      @click="scrollToTop"
+    >
+      <BuiIcon name="arrow-up" :size="16" />
+    </button>
     <button
       v-if="!nativePeek"
       type="button"

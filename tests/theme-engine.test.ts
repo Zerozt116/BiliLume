@@ -187,6 +187,9 @@ describe('resolveSeedHex & buildHostThemeCss', () => {
     );
     expect(css).toContain('--vui_bg1: var(--bui-glass-bg-elevated)');
     expect(css).toContain('--bg1_float: var(--bui-glass-bg-elevated)');
+    expect(css).toContain('--bui-popover-bg:');
+    expect(css).toContain('--bui-popover-subtle:');
+    expect(css).toContain('--bui-popover-hover:');
     expect(css).toContain('--graph_bg_regular: var(--bui-glass-bg)');
     expect(css).toContain('--text4: var(--bui-text-3)');
     expect(css).toContain('--brand_pink_thin: var(--bui-accent-soft)');

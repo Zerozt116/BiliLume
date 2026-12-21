@@ -1,6 +1,7 @@
 import { createApp, h, reactive, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
+  COMMENTS_SHADOW_STYLE_ATTR,
   extractVideoIdentityKey,
   findVideoAuthorPanel,
   syncVideoHeaderClearance,
@@ -9,6 +10,10 @@ import {
   untagVideoDomStructure,
 } from '../../src/adapters/video/video-adapter';
 import { useSettingsStore } from '../../src/stores/settings';
+import {
+  findCommentsHostInComposedPath,
+  injectCommentsShadowSubtree,
+} from '../../src/utils/comments-shadow';
 import { isPlayerFullscreen, isPlayerWidescreen } from '../../src/utils/dom';
 import VideoOverlay from './VideoOverlay.vue';
 import './style.css';
@@ -38,6 +43,7 @@ export default defineContentScript({
     let prevAutoWideSetting = false;
     let appliedAutoWideKey = '';
     let autoWideTimer: number | null = null;
+    let commentsShadowTimer: number | null = null;
     let rafId: number | null = null;
     let fsRafId: number | null = null;
     let observerConnected = false;
@@ -152,6 +158,26 @@ export default defineContentScript({
       scheduleTag();
     });
 
+    const onCommentsInteraction = (e: Event) => {
+      if (!videoActive || videoNativePeek) return;
+      const commentsHost = findCommentsHostInComposedPath(e);
+      if (!commentsHost) return;
+      window.requestAnimationFrame(() => {
+        if (videoActive && !videoNativePeek) {
+          injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
+        }
+      });
+      if (commentsShadowTimer !== null) {
+        window.clearTimeout(commentsShadowTimer);
+      }
+      commentsShadowTimer = window.setTimeout(() => {
+        commentsShadowTimer = null;
+        if (videoActive && !videoNativePeek) {
+          injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
+        }
+      }, 80);
+    };
+
     const connectObserver = () => {
       if (observerConnected || !document.body) return;
       domObserver.observe(document.body, {
@@ -160,13 +186,21 @@ export default defineContentScript({
         attributes: true,
         attributeFilter: ['class', 'data-screen'],
       });
+      document.addEventListener('click', onCommentsInteraction, true);
+      document.addEventListener('focusin', onCommentsInteraction, true);
       observerConnected = true;
     };
 
     const disconnectObserver = () => {
       if (observerConnected) {
         domObserver.disconnect();
+        document.removeEventListener('click', onCommentsInteraction, true);
+        document.removeEventListener('focusin', onCommentsInteraction, true);
         observerConnected = false;
+      }
+      if (commentsShadowTimer !== null) {
+        window.clearTimeout(commentsShadowTimer);
+        commentsShadowTimer = null;
       }
       disconnectUpPanelObserver();
       if (rafId !== null) {

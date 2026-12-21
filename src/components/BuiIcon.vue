@@ -28,7 +28,8 @@ export type BuiIconName =
   | 'film'
   | 'layout'
   | 'volume-2'
-  | 'volume-x';
+  | 'volume-x'
+  | 'arrow-up';
 </script>
 
 <script setup lang="ts">
@@ -225,6 +226,11 @@ withDefaults(
       <path d="M11 5 6 9H3v6h3l5 4V5Z" />
       <line x1="21" y1="9" x2="15" y2="15" />
       <line x1="15" y1="9" x2="21" y2="15" />
+    </template>
+
+    <template v-else-if="name === 'arrow-up'">
+      <path d="M12 19V5" />
+      <path d="m5 12 7-7 7 7" />
     </template>
   </svg>
 </template>
