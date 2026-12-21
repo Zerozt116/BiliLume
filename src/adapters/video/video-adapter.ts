@@ -146,12 +146,21 @@ ${S} .playlist-container {
   color: var(--bui-text-1);
 }
 
-/* ===== 1. CINEMA ROUNDED PLAYER FRAME (ZERO GEOMETRY OVERRIDE) ===== */
+/* ===== 1. CINEMA PLAYER FRAME (TOP CORNERS SQUARE, BOTTOM CORNERS ROUNDED, ZERO GEOMETRY OVERRIDE) ===== */
 ${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) {
-  border-radius: 16px !important;
+  border-radius: 0 0 16px 16px !important;
   overflow: hidden !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow), 0 14px 36px rgba(0, 0, 0, 0.22) !important;
+}
+
+${S}:not([data-bui-fullscreen="true"]) #playerWrap,
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen),
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-primary-area,
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-area,
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-wrap {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
 }
 
 /* Reset frame in web-fullscreen, fullscreen, and mini-player */
@@ -169,11 +178,12 @@ ${S} .bpx-player-container[data-screen="mini"] {
 }
 
 /* Danmaku sending bar in normal / widescreen mode (no backdrop-filter inside player) */
-${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-sending-bar,
-${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-sending-area {
+${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-bar,
+${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-area {
   background: var(--bui-glass-bg-elevated) !important;
   color: var(--bui-text-1) !important;
   border-top: 1px solid var(--bui-divider) !important;
+  border-radius: 0 0 15px 15px !important;
 }
 
 ${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-video-inputbar {

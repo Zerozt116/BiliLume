@@ -189,8 +189,13 @@ describe('buildVideoStyleCss', () => {
     expect(css).toContain(
       'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])',
     );
+    expect(css).toContain('border-radius: 0 0 16px 16px !important');
+    expect(css).toContain('border-radius: 0 0 15px 15px !important');
+    expect(css).toContain('border-top-left-radius: 0 !important');
+    expect(css).toContain('border-top-right-radius: 0 !important');
     expect(css).toContain('border-radius: 16px !important');
     expect(css).toContain('border-radius: 0 !important');
+    expect(css).toContain('border-radius: 10px !important');
     expect(css).toContain('--bpx-primary-color: var(--bui-accent) !important');
     expect(css).toContain('.bpx-player-progress-schedule-current');
     expect(css).toContain('.video-like.on');
