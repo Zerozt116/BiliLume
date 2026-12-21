@@ -175,6 +175,22 @@ ${S} .bili-dyn-detail {
   min-width: 0 !important;
 }
 
+@media (min-width: 1720px) {
+  ${S} .bili-dyn-home--member,
+  ${S} .bili-dyn-home--member > main,
+  ${S} .bili-dyn-detail {
+    max-width: 820px !important;
+  }
+}
+
+@media (min-width: 2160px) {
+  ${S} .bili-dyn-home--member,
+  ${S} .bili-dyn-home--member > main,
+  ${S} .bili-dyn-detail {
+    max-width: 860px !important;
+  }
+}
+
 /* ===== 3. COMPOSER, HORIZONTAL UP AVATAR STRIP & STICKY CATEGORY TABS ===== */
 ${S} .bili-dyn-publishing,
 ${S} .bili-dyn-up-list {

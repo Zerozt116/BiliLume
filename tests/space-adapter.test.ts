@@ -100,8 +100,17 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
       'html[data-bui-active="true"][data-bui-page="space"]:not([data-bui-space-native="true"])',
     );
     expect(css).toContain('top: 68px !important');
+    expect(css).toContain('var(--bui-container-max, 2560px)');
+    expect(css).toContain('var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))');
+    expect(css).toContain(
+      ':is(.space-main, .wrapper) :is(.wrapper, #page-index, #page-video, #page-fav, #page-series-index)',
+    );
     expect(css).toContain('repeat(4, minmax(0, 1fr))');
     expect(css).toContain('repeat(5, minmax(0, 1fr))');
+    expect(css).toContain('repeat(6, minmax(0, 1fr))');
+    expect(css).not.toContain('1480px');
+    expect(css).not.toContain('1440px');
+    expect(css).not.toContain('1740px');
     expect(css).toContain('.vui_dialog');
     expect(css).toContain('.relation-modal');
     expect(css).toContain('.bili-modal');

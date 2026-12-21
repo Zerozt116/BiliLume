@@ -567,21 +567,31 @@ ${S} #page-video,
 ${S} #page-fav,
 ${S} #page-series-index {
   width: 100% !important;
-  max-width: 1480px !important;
+  max-width: var(--bui-container-max, 2560px) !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: 20px !important;
-  padding-right: 20px !important;
+  padding-left: var(--bui-page-gutter, clamp(20px, 2.8vw, 56px)) !important;
+  padding-right: var(--bui-page-gutter, clamp(20px, 2.8vw, 56px)) !important;
   box-sizing: border-box !important;
 }
 
-@media (min-width: 1720px) {
+@media (max-width: 820px) {
   ${S} .space-main,
   ${S} .wrapper,
-  ${S} [data-bui-space-hero="true"],
-  ${S} [data-bui-space-navbar="true"] {
-    max-width: 1740px !important;
+  ${S} #page-index,
+  ${S} #page-video,
+  ${S} #page-fav,
+  ${S} #page-series-index {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
   }
+}
+
+/* Prevent double horizontal gutter when Space containers nest inside .space-main or .wrapper */
+${S} :is(.space-main, .wrapper) :is(.wrapper, #page-index, #page-video, #page-fav, #page-series-index) {
+  max-width: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
 /* ===== 1. COMPACT HORIZONTAL FROSTED PROFILE HERO CARD ===== */
@@ -601,8 +611,10 @@ ${S} [data-bui-space-banner="true"] > :is(img, picture, video, canvas) {
 
 ${S} [data-bui-space-hero="true"] {
   position: relative !important;
-  width: calc(100% - 40px) !important;
-  max-width: 1440px !important;
+  width: calc(100% - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))) !important;
+  max-width: calc(
+    var(--bui-container-max, 2560px) - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))
+  ) !important;
   margin: 12px auto 12px !important;
   padding: 16px 22px !important;
   min-height: 0 !important;
@@ -829,8 +841,10 @@ ${S} [data-bui-space-navbar="true"] {
   position: sticky !important;
   top: 68px !important;
   z-index: 40 !important;
-  width: calc(100% - 40px) !important;
-  max-width: 1440px !important;
+  width: calc(100% - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))) !important;
+  max-width: calc(
+    var(--bui-container-max, 2560px) - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))
+  ) !important;
   margin: 0 auto 16px !important;
   padding: 6px 16px !important;
   border-radius: 999px !important;
@@ -840,6 +854,18 @@ ${S} [data-bui-space-navbar="true"] {
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   box-sizing: border-box !important;
+}
+
+@media (max-width: 820px) {
+  ${S} [data-bui-space-hero="true"],
+  ${S} [data-bui-space-navbar="true"] {
+    width: calc(100% - 24px) !important;
+  }
+}
+
+${S} :is(.space-main, .wrapper) :is([data-bui-space-hero="true"], [data-bui-space-navbar="true"]) {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 ${S} [data-bui-space-navbar="true"] .n-inner,
@@ -883,13 +909,20 @@ ${S} .space-main :has(> [data-bui-space-grid="true"]) {
   overflow: visible !important;
 }
 
-@media (min-width: 1720px) {
+@media (min-width: 1600px) {
   ${S} [data-bui-space-grid="true"] {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   }
 }
 
-@media (max-width: 1180px) {
+@media (min-width: 2160px) {
+  ${S} [data-bui-space-grid="true"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 20px !important;
+  }
+}
+
+@media (max-width: 1199px) {
   ${S} [data-bui-space-grid="true"] {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
@@ -899,6 +932,12 @@ ${S} .space-main :has(> [data-bui-space-grid="true"]) {
   ${S} [data-bui-space-grid="true"] {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 12px !important;
+  }
+}
+
+@media (max-width: 540px) {
+  ${S} [data-bui-space-grid="true"] {
+    grid-template-columns: 1fr !important;
   }
 }
 

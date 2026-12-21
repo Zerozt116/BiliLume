@@ -156,6 +156,8 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-home--member > aside.right');
     expect(css).toContain('.bili-dyn-search-trendings');
     expect(css).toContain('max-width: 740px !important');
+    expect(css).toContain('max-width: 820px !important');
+    expect(css).toContain('max-width: 860px !important');
     expect(css).toContain('.bili-dyn-up-list');
     expect(css).toContain('top: 68px !important');
     expect(css).toContain('height: 32px !important');

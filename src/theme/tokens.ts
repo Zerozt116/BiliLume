@@ -152,6 +152,8 @@ export function deriveThemePalette(
     '--bui-ambient-1': ambient1,
     '--bui-ambient-2': ambient2,
     '--bui-shell-offset': '72px',
+    '--bui-container-max': '2560px',
+    '--bui-page-gutter': 'clamp(20px, 2.8vw, 56px)',
   };
 
   return { accentHex, accentFg, vars };

@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
 
       <!-- Initial Loading Skeleton -->
       <section v-else-if="loading && visibleCards.length === 0" class="bui-lib-grid">
-        <div v-for="n in 8" :key="n" class="bui-skeleton-card">
+        <div v-for="n in 12" :key="n" class="bui-skeleton-card">
           <div class="bui-skel-thumb" />
           <div class="bui-skel-line" />
           <div class="bui-skel-line short" />

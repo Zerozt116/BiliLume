@@ -104,6 +104,53 @@ describe('deriveThemePalette & custom theme color safety', () => {
     expect(linked.vars['--bui-ambient-1']).not.toBe(neutral.vars['--bui-ambient-1']);
     expect(linked.vars['--bui-btn-secondary-bg']).toBeTruthy();
     expect(linked.vars['--bui-btn-secondary-border']).toBeTruthy();
+    expect(linked.vars['--bui-container-max']).toBe('2560px');
+    expect(linked.vars['--bui-page-gutter']).toBe('clamp(20px, 2.8vw, 56px)');
+  });
+});
+
+async function readRepoFile(relPath: string): Promise<string> {
+  const fsMod = 'node:fs';
+  const pathMod = 'node:path';
+  const urlMod = 'node:url';
+  const fs = (await import(/* @vite-ignore */ fsMod)) as {
+    readFileSync(p: string, enc: 'utf8'): string;
+  };
+  const path = (await import(/* @vite-ignore */ pathMod)) as {
+    resolve(...parts: string[]): string;
+    dirname(p: string): string;
+  };
+  const { fileURLToPath } = (await import(/* @vite-ignore */ urlMod)) as {
+    fileURLToPath(url: string): string;
+  };
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return fs.readFileSync(path.resolve(rootDir, relPath), 'utf8');
+}
+
+describe('wide-screen fluid layout consistency across Shadow UI stylesheets', () => {
+  it('aligns shell topbar, home, and library stylesheets to shared container tokens and 5/6-col grid ladder', async () => {
+    const shellCss = await readRepoFile('entrypoints/shell.content/style.css');
+    const homeCss = await readRepoFile('entrypoints/home.content/style.css');
+    const libraryCss = await readRepoFile('entrypoints/library.content/style.css');
+
+    for (const css of [shellCss, homeCss, libraryCss]) {
+      expect(css).toContain('var(--bui-container-max, 2560px)');
+      expect(css).toContain('var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))');
+      expect(css).not.toContain('max-width: 1480px');
+      expect(css).not.toContain('max-width: 1740px');
+    }
+
+    expect(shellCss).toContain('@media (min-width: 1600px)');
+    expect(shellCss).toContain('max-width: 560px');
+    expect(shellCss).toContain('@media (min-width: 2160px)');
+    expect(shellCss).toContain('max-width: 640px');
+
+    for (const gridCss of [homeCss, libraryCss]) {
+      expect(gridCss).toContain('@media (min-width: 1600px)');
+      expect(gridCss).toContain('repeat(5, minmax(0, 1fr))');
+      expect(gridCss).toContain('@media (min-width: 2160px)');
+      expect(gridCss).toContain('repeat(6, minmax(0, 1fr))');
+    }
   });
 });
 
