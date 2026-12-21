@@ -131,6 +131,7 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('.vui_popover-content');
     expect(css).toContain('[data-bui-space-banner="true"] > :is(img, picture, video, canvas)');
     expect(css).toContain('.bili-video-card__wrap');
+    expect(css).toContain('.bili-video-card__image--wrap');
     expect(css).toContain('height: auto !important');
     expect(css).toContain('.bui-space-card-date');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');

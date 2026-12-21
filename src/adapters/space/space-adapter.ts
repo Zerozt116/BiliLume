@@ -1155,6 +1155,7 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item):hover {
 
 ${S} .bili-video-card__cover,
 ${S} .bili-video-card__image,
+${S} .bili-video-card__image--wrap,
 ${S} .small-item .cover {
   border-radius: 11px !important;
   overflow: hidden !important;
