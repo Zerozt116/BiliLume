@@ -205,6 +205,17 @@ describe('buildVideoStyleCss', () => {
     expect(css).toContain('[data-bui-video-clutter="true"]');
     expect(css).toContain('.collection-m-exp');
     expect(css).toContain('.coin-operated-m-exp');
+    expect(css).toContain('.up-detail-top .send-msg');
+    expect(css).toContain('#v_upinfo a[href*="message.bilibili.com"]');
+    expect(css).toContain('height: 24px !important');
+    expect(css).toContain('padding: 0 10px !important');
+    expect(css).toContain('border-radius: 999px !important');
+    expect(css).toContain('width: 13px !important');
+    const sendMsgBlock = css.slice(
+      css.indexOf('/* Author panel "发消息" compact frosted capsule button'),
+      css.indexOf('/* Danmaku List Collapse Box */'),
+    );
+    expect(sendMsgBlock).not.toContain('backdrop-filter:');
     expect(css).toContain(':is(#v_desc, .video-desc-container) :is(#v_desc, .video-desc-container)');
     expect(css).toContain(':is(#v_tag, .video-tag-container) :is(#v_tag, .video-tag-container)');
     expect(css).toContain(

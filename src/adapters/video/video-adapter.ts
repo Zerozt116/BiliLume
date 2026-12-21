@@ -132,6 +132,8 @@ export function untagVideoDomStructure(doc: Document = document): void {
  */
 export function buildVideoStyleCss(): string {
   const S = 'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])';
+  const SEND_MSG_SEL =
+    ':is(.up-detail-top .send-msg, #v_upinfo .send-msg, .up-panel-container .send-msg, #v_upinfo a[href*="message.bilibili.com"]:not(:has(button, .default-btn)), .up-panel-container a[href*="message.bilibili.com"]:not(:has(button, .default-btn)))';
 
   return `
 /* ===== GLOBAL VIDEO CANVAS TRANSPARENCY ===== */
@@ -400,8 +402,7 @@ ${S} .up-panel-container .b-gz.not-follow {
 
 ${S} .up-info__btn-panel .follow-btn.following,
 ${S} .up-info__btn-panel .charge-btn,
-${S} .up-info__btn-panel .default-btn.new-charge-btn,
-${S} .up-detail-top .send-msg {
+${S} .up-info__btn-panel .default-btn.new-charge-btn {
   background: var(--bui-glass-bg-elevated) !important;
   border: 1px solid var(--bui-btn-secondary-border) !important;
   color: var(--bui-text-1) !important;
@@ -410,12 +411,94 @@ ${S} .up-detail-top .send-msg {
 
 ${S} .up-info__btn-panel .follow-btn.following:hover,
 ${S} .up-info__btn-panel .charge-btn:hover,
-${S} .up-info__btn-panel .default-btn.new-charge-btn:hover,
-${S} .up-detail-top .send-msg:hover {
+${S} .up-info__btn-panel .default-btn.new-charge-btn:hover {
   background: var(--bui-accent-soft) !important;
   border-color: var(--bui-accent-border) !important;
   color: var(--bui-accent) !important;
   -webkit-text-fill-color: var(--bui-accent) !important;
+}
+
+/* Author panel "发消息" compact frosted capsule button (no nested backdrop-filter) */
+${S} .up-detail-top {
+  display: flex !important;
+  align-items: center !important;
+}
+
+${S} ${SEND_MSG_SEL} {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  height: 24px !important;
+  padding: 0 10px !important;
+  margin-top: 0 !important;
+  margin-right: 0 !important;
+  margin-bottom: 0 !important;
+  border-radius: 999px !important;
+  background: var(--bui-glass-bg-elevated) !important;
+  border: 1px solid var(--bui-btn-secondary-border) !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06) !important;
+  color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease !important;
+}
+
+${S} ${SEND_MSG_SEL}:not(:first-child) {
+  margin-left: 8px !important;
+}
+
+${S} ${SEND_MSG_SEL}:first-child {
+  margin-left: 0 !important;
+}
+
+${S} ${SEND_MSG_SEL}:is(:hover, :focus-visible) {
+  background: var(--bui-accent-soft) !important;
+  border-color: var(--bui-accent-border) !important;
+  color: var(--bui-accent) !important;
+  -webkit-text-fill-color: var(--bui-accent) !important;
+  box-shadow: 0 3px 10px var(--bui-accent-soft) !important;
+  transform: translateY(-0.5px) !important;
+}
+
+${S} ${SEND_MSG_SEL}:active {
+  transform: translateY(0) scale(0.98) !important;
+}
+
+${S} ${SEND_MSG_SEL} :is(span, i) {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+}
+
+${S} ${SEND_MSG_SEL} svg {
+  width: 13px !important;
+  height: 13px !important;
+  margin: 0 !important;
+  flex-shrink: 0 !important;
+  color: currentColor !important;
+}
+
+${S} ${SEND_MSG_SEL} svg [fill]:not([fill="none"]),
+${S} ${SEND_MSG_SEL} svg:not([fill="none"]) path:not([fill="none"]):not([stroke]) {
+  fill: currentColor !important;
+}
+
+${S} ${SEND_MSG_SEL} svg [stroke]:not([stroke="none"]) {
+  stroke: currentColor !important;
 }
 
 /* Danmaku List Collapse Box */
