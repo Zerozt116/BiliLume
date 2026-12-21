@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildVideoStyleCss,
+  clearVideoHeaderClearance,
   COMMENTS_SHADOW_STYLE_ATTR,
   extractVideoIdentityKey,
+  findVideoAuthorPanel,
   removeVideoCommentsShadowStyles,
+  syncVideoHeaderClearance,
   tagVideoDomStructure,
   tryTriggerAutoWidescreen,
   untagVideoDomStructure,
+  VIDEO_HEADER_MIN_H_VAR,
   VIDEO_STYLE_ELEMENT_ID,
 } from '../src/adapters/video/video-adapter';
 
@@ -14,6 +18,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   document.head.innerHTML = '';
   document.documentElement.removeAttribute('data-bui-video-native');
+  document.documentElement.style.removeProperty(VIDEO_HEADER_MIN_H_VAR);
   document.body.className = '';
 });
 
@@ -216,6 +221,8 @@ describe('buildVideoStyleCss', () => {
       css.indexOf('/* Danmaku List Collapse Box */'),
     );
     expect(sendMsgBlock).not.toContain('backdrop-filter:');
+    expect(css).toContain('min-height: var(--bui-video-header-min-h, 114px) !important');
+    expect(css).toContain('.up-info-container');
     expect(css).toContain(':is(#v_desc, .video-desc-container) :is(#v_desc, .video-desc-container)');
     expect(css).toContain(':is(#v_tag, .video-tag-container) :is(#v_tag, .video-tag-container)');
     expect(css).toContain(
@@ -235,5 +242,72 @@ describe('buildVideoStyleCss', () => {
     document.documentElement.dataset.buiVideoNative = 'true';
     untagVideoDomStructure(document);
     expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
+  });
+});
+
+describe('syncVideoHeaderClearance (widescreen author panel clearance)', () => {
+  it('resolves outer .up-panel-container even when #v_upinfo is nested inside it', () => {
+    document.body.innerHTML = `
+      <div class="right-container">
+        <div class="up-panel-container" id="outer-panel">
+          <div id="v_upinfo" class="up-info-container"></div>
+        </div>
+      </div>
+    `;
+    expect(findVideoAuthorPanel(document)?.id).toBe('outer-panel');
+  });
+
+  it('sets --bui-video-header-min-h to match single-UP and taller joint-UP panels and dispatches resize in widescreen', () => {
+    document.body.innerHTML = `
+      <div id="bilibili-player" class="mode-widescreen">
+        <div class="bpx-player-container" data-screen="wide"></div>
+      </div>
+      <div class="right-container">
+        <div class="right-container-inner">
+          <div class="top-notice" id="notice">Notice</div>
+          <div class="up-panel-container" id="outer-panel">
+            <div id="v_upinfo" class="up-info-container"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    const panel = document.getElementById('outer-panel') as HTMLElement;
+    const notice = document.getElementById('notice') as HTMLElement;
+    vi.spyOn(notice, 'getBoundingClientRect').mockReturnValue({ height: 0 } as DOMRect);
+    const panelRectSpy = vi
+      .spyOn(panel, 'getBoundingClientRect')
+      .mockReturnValue({ height: 110.2 } as DOMRect);
+
+    const onResize = vi.fn();
+    window.addEventListener('resize', onResize);
+
+    expect(syncVideoHeaderClearance(document)).toBe(111);
+    expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('111px');
+    expect(onResize).toHaveBeenCalledTimes(1);
+
+    // Repeating with the same height does not dispatch redundant resize events
+    expect(syncVideoHeaderClearance(document)).toBe(111);
+    expect(onResize).toHaveBeenCalledTimes(1);
+
+    // Joint-UP expansion + visible preceding sibling updates clearance
+    panelRectSpy.mockReturnValue({ height: 164 } as DOMRect);
+    vi.spyOn(notice, 'getBoundingClientRect').mockReturnValue({ height: 16 } as DOMRect);
+    expect(syncVideoHeaderClearance(document)).toBe(180);
+    expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('180px');
+    expect(onResize).toHaveBeenCalledTimes(2);
+
+    // Out-of-bounds heights (0 or > 480) clear the variable instead of blowing up header height
+    panelRectSpy.mockReturnValue({ height: 600 } as DOMRect);
+    expect(syncVideoHeaderClearance(document)).toBeNull();
+    expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('');
+
+    // Explicit cleanup on Native Peek / untag
+    panelRectSpy.mockReturnValue({ height: 120 } as DOMRect);
+    vi.spyOn(notice, 'getBoundingClientRect').mockReturnValue({ height: 0 } as DOMRect);
+    expect(syncVideoHeaderClearance(document)).toBe(120);
+    clearVideoHeaderClearance(document);
+    expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('');
+
+    window.removeEventListener('resize', onResize);
   });
 });

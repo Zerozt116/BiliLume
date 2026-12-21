@@ -2,6 +2,8 @@ import { createApp, h, reactive, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
   extractVideoIdentityKey,
+  findVideoAuthorPanel,
+  syncVideoHeaderClearance,
   tagVideoDomStructure,
   tryTriggerAutoWidescreen,
   untagVideoDomStructure,
@@ -39,7 +41,40 @@ export default defineContentScript({
     let rafId: number | null = null;
     let fsRafId: number | null = null;
     let observerConnected = false;
+    let upPanelObserver: ResizeObserver | null = null;
+    let observedUpPanel: HTMLElement | null = null;
     let mounted = false;
+
+    const disconnectUpPanelObserver = () => {
+      if (upPanelObserver) {
+        upPanelObserver.disconnect();
+        upPanelObserver = null;
+      }
+      observedUpPanel = null;
+    };
+
+    const syncUpPanelResizeObserver = () => {
+      if (!videoActive || videoNativePeek) {
+        disconnectUpPanelObserver();
+        return;
+      }
+      const panel = findVideoAuthorPanel(document);
+      if (panel === observedUpPanel) return;
+      if (upPanelObserver) {
+        upPanelObserver.disconnect();
+      }
+      observedUpPanel = panel;
+      if (panel && typeof ResizeObserver !== 'undefined') {
+        if (!upPanelObserver) {
+          upPanelObserver = new ResizeObserver(() => {
+            if (videoActive && !videoNativePeek) {
+              syncVideoHeaderClearance(document);
+            }
+          });
+        }
+        upPanelObserver.observe(panel);
+      }
+    };
 
     function clearAutoWideTimer() {
       if (autoWideTimer !== null) {
@@ -94,6 +129,7 @@ export default defineContentScript({
         rafId = null;
         if (videoActive && !videoNativePeek) {
           tagVideoDomStructure(document);
+          syncUpPanelResizeObserver();
         }
       });
     };
@@ -132,6 +168,7 @@ export default defineContentScript({
         domObserver.disconnect();
         observerConnected = false;
       }
+      disconnectUpPanelObserver();
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
@@ -176,6 +213,7 @@ export default defineContentScript({
 
                 if (!active || peek) {
                   clearAutoWideTimer();
+                  disconnectUpPanelObserver();
                 } else {
                   scheduleTag();
                   scheduleAutoWidescreenCheck(turnedOnNow);

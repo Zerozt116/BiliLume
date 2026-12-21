@@ -3,6 +3,12 @@ import { resolveBiliPage } from '../registry';
 
 export const VIDEO_STYLE_ELEMENT_ID = 'bui-video-styles';
 export const COMMENTS_SHADOW_STYLE_ATTR = 'data-bui-comments-shadow';
+export const VIDEO_HEADER_MIN_H_VAR = '--bui-video-header-min-h';
+
+const AUTHOR_PANEL_SELECTOR =
+  '.right-container .up-panel-container, .playlist-container--right .up-panel-container, .up-panel-container, #v_upinfo, .membersinfo-upcard-wrap';
+const MIN_HEADER_CLEARANCE_PX = 64;
+const MAX_HEADER_CLEARANCE_PX = 480;
 
 const CLUTTER_LINK_SELECTOR =
   'a[href*="live.bilibili.com"], a[href*="game.bilibili.com"], a[href*="cm.bilibili.com"]';
@@ -70,7 +76,73 @@ export function tryTriggerAutoWidescreen(doc: Document = document): AutoWidescre
 }
 
 /**
- * Non-invasively tags right-sidebar non-video clutter cards (live/game/commercial links)
+ * Resolves the outermost author panel card in the right sidebar so border & padding
+ * are included when synchronizing widescreen player top clearance.
+ */
+export function findVideoAuthorPanel(doc: Document = document): HTMLElement | null {
+  const candidate = doc.querySelector<HTMLElement>(AUTHOR_PANEL_SELECTOR);
+  if (!candidate) return null;
+  return candidate.closest<HTMLElement>('.up-panel-container') ?? candidate;
+}
+
+export function clearVideoHeaderClearance(doc: Document = document): void {
+  doc.documentElement.style.removeProperty(VIDEO_HEADER_MIN_H_VAR);
+}
+
+/**
+ * Keeps the left-column title card (#viewbox_report / .video-info-container) at least as tall
+ * as the right-column author panel so the full-width widescreen player never overlaps the author panel.
+ * Uses intrinsic element heights (scroll/sticky invariant).
+ */
+export function syncVideoHeaderClearance(doc: Document = document): number | null {
+  const panel = findVideoAuthorPanel(doc);
+  if (!panel) {
+    clearVideoHeaderClearance(doc);
+    return null;
+  }
+
+  const rectH = panel.getBoundingClientRect().height;
+  const panelHeight = rectH > 0 ? rectH : panel.offsetHeight;
+  let precedingHeight = 0;
+  let prev = panel.previousElementSibling;
+  while (prev) {
+    if (prev instanceof HTMLElement) {
+      const h = prev.getBoundingClientRect().height || prev.offsetHeight;
+      if (h > 0) {
+        const style = doc.defaultView?.getComputedStyle(prev);
+        if (
+          !style ||
+          (style.display !== 'none' &&
+            style.position !== 'absolute' &&
+            style.position !== 'fixed')
+        ) {
+          precedingHeight += h;
+        }
+      }
+    }
+    prev = prev.previousElementSibling;
+  }
+
+  const requiredPx = Math.ceil(panelHeight + precedingHeight);
+  if (requiredPx < MIN_HEADER_CLEARANCE_PX || requiredPx > MAX_HEADER_CLEARANCE_PX) {
+    clearVideoHeaderClearance(doc);
+    return null;
+  }
+
+  const nextVal = `${requiredPx}px`;
+  const prevVal = doc.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR);
+  if (prevVal !== nextVal) {
+    doc.documentElement.style.setProperty(VIDEO_HEADER_MIN_H_VAR, nextVal);
+    if (isPlayerWidescreen(doc)) {
+      doc.defaultView?.dispatchEvent(new Event('resize'));
+    }
+  }
+  return requiredPx;
+}
+
+/**
+ * Non-invasively tags right-sidebar non-video clutter cards (live/game/commercial links),
+ * syncs left/right top-row clearance for widescreen mode,
  * and injects transparent + notice-hiding CSS into open <bili-comments> ShadowRoots.
  */
 export function tagVideoDomStructure(doc: Document = document): void {
@@ -86,6 +158,8 @@ export function tagVideoDomStructure(doc: Document = document): void {
       item.removeAttribute('data-bui-video-clutter');
     }
   }
+
+  syncVideoHeaderClearance(doc);
 
   const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
   for (const host of Array.from(commentHosts)) {
@@ -108,7 +182,7 @@ export function removeVideoCommentsShadowStyles(doc: Document = document): void 
 }
 
 /**
- * Removes all injected video styles, clutter tags, and <bili-comments> ShadowRoot styles.
+ * Removes all injected video styles, clutter tags, header clearance, and <bili-comments> ShadowRoot styles.
  */
 export function untagVideoDomStructure(doc: Document = document): void {
   const ownedPeek = doc.documentElement.hasAttribute('data-bui-video-native');
@@ -117,6 +191,7 @@ export function untagVideoDomStructure(doc: Document = document): void {
     doc.documentElement.removeAttribute('data-bui-native-peek');
   }
   doc.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
+  clearVideoHeaderClearance(doc);
 
   const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-video-clutter]');
   for (const el of Array.from(tagged)) {
@@ -220,6 +295,12 @@ ${S} .bpx-player-sending-bar .bpx-player-video-btn-dm:hover {
 }
 
 /* ===== 2. LEFT COLUMN FROSTED SURFACES (SINGLE-LAYER BLUR) ===== */
+${S} .video-container-v1 > .left-container,
+${S} .video-container-v1 > .right-container,
+${S} .right-container > .right-container-inner {
+  margin-top: 0 !important;
+}
+
 ${S} #viewbox_report,
 ${S} .video-info-container {
   background: var(--bui-glass-bg) !important;
@@ -229,8 +310,14 @@ ${S} .video-info-container {
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
   padding: 14px 18px !important;
+  margin-top: 0 !important;
   margin-bottom: 14px !important;
+  min-height: var(--bui-video-header-min-h, 114px) !important;
   height: auto !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
 }
 
 ${S} #viewbox_report h1.video-title,
@@ -378,8 +465,17 @@ ${S} .membersinfo-upcard-wrap {
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
-  padding: 14px 16px !important;
-  margin-bottom: 12px !important;
+  padding: 12px 16px !important;
+  margin-top: 0 !important;
+  margin-bottom: 14px !important;
+  box-sizing: border-box !important;
+}
+
+${S} #v_upinfo,
+${S} .up-info-container,
+${S} .up-panel-container {
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 ${S} .up-info-container .up-name:not(.is-vip),
@@ -571,7 +667,7 @@ ${S} :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1) :is(#
 ${S} :is(#v_desc, .video-desc-container) :is(#v_desc, .video-desc-container),
 ${S} :is(#v_tag, .video-tag-container) :is(#v_tag, .video-tag-container),
 ${S} :is(#commentapp, #comment, .comment-m-v1) :is(#commentapp, #comment, .comment-m-v1),
-${S} :is(#v_upinfo, .up-panel-container) :is(#v_upinfo, .up-panel-container, .membersinfo-upcard-wrap),
+${S} :is(#v_upinfo, .up-panel-container, .up-info-container) :is(#v_upinfo, .up-panel-container, .up-info-container, .membersinfo-upcard-wrap, .members-info-container, .members-info-v1),
 ${S} :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1) :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1),
 ${S} :is(.playlist-video-action-list-container, .action-list-container) :is(.playlist-video-action-list-container, .action-list-container),
 ${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-container, .recommend-list-v1) {
@@ -582,6 +678,11 @@ ${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-cont
   box-shadow: none !important;
   padding: 0 !important;
   margin: 0 !important;
+}
+
+${S} :is(#viewbox_report, .video-info-container) :is(#viewbox_report, .video-info-container) {
+  min-height: 0 !important;
+  height: auto !important;
 }
 
 ${S} .video-page-card-small {

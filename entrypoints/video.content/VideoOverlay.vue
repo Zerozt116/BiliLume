@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
   buildVideoStyleCss,
+  clearVideoHeaderClearance,
   removeVideoCommentsShadowStyles,
   tagVideoDomStructure,
   untagVideoDomStructure,
@@ -44,6 +45,7 @@ function toggleNativePeek() {
   if (nativePeek.value) {
     document.documentElement.dataset.buiVideoNative = 'true';
     document.documentElement.dataset.buiNativePeek = 'true';
+    clearVideoHeaderClearance(document);
     removeVideoCommentsShadowStyles(document);
   } else {
     document.documentElement.removeAttribute('data-bui-video-native');
