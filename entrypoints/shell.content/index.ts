@@ -75,7 +75,21 @@ export default defineContentScript({
       });
     };
 
-    const fsObserver = new MutationObserver(scheduleFullscreenSync);
+    const FULLSCREEN_NODE_RE = /(?:bpx-|player|fullscreen|webfullscreen|squirtle)/i;
+    const fsObserver = new MutationObserver((records) => {
+      for (const rec of records) {
+        if (
+          rec.attributeName === 'data-screen' ||
+          rec.target === document.body ||
+          rec.target === document.documentElement ||
+          (rec.target instanceof Element &&
+            FULLSCREEN_NODE_RE.test(`${rec.target.id} ${String(rec.target.className)}`))
+        ) {
+          scheduleFullscreenSync();
+          return;
+        }
+      }
+    });
     const peekObserver = new MutationObserver(() => {
       state.isNativePeek = document.documentElement.dataset.buiNativePeek === 'true';
     });

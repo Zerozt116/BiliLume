@@ -6,10 +6,12 @@ import {
   normalizeFavoriteFolders,
   normalizeFavoriteResources,
   normalizeHistoryCursorData,
+  normalizeHistorySearchData,
   normalizeWatchLaterList,
   readBiliCsrf,
   resolveInitialLibraryTab,
 } from '../src/adapters/library/library';
+import { createPreviewDataCache } from '../src/utils/preview-cache';
 
 describe('resolveInitialLibraryTab', () => {
   it('resolves history, favorites, and watchlater tabs from URL', () => {
@@ -264,5 +266,49 @@ describe('normalizeFavoriteFolders, normalizeFavoriteResources & normalizeWatchL
       'https://www.bilibili.com/read/cv556677',
       'https://live.bilibili.com/9988',
     ]);
+  });
+
+  it('normalizes history search pagination and enforces LRU + TTL eviction in createPreviewDataCache', () => {
+    const searchPage = normalizeHistorySearchData(
+      {
+        page: { total: 45 },
+        list: [
+          {
+            title: 'Search Match',
+            cover: 'https://i0.hdslb.com/s.jpg',
+            author_name: 'UP',
+            author_mid: 1,
+            view_at: 1700000000,
+            progress: 50,
+            duration: 100,
+            history: { oid: 1, bvid: 'BV1SEARCH', cid: 9, page: 1, business: 'archive' },
+          },
+        ],
+      },
+      1,
+      20,
+      1700000100,
+    );
+    expect(searchPage.cards).toHaveLength(1);
+    expect(searchPage.hasMore).toBe(true);
+
+    const lastPage = normalizeHistorySearchData({ page: { total: 20 }, list: [] }, 2, 20);
+    expect(lastPage.hasMore).toBe(false);
+
+    let nowMs = 1000;
+    const cache = createPreviewDataCache(2, 5000, () => nowMs);
+    cache.set('BV1:1', { url: 'https://a.mp4', backupUrls: [] });
+    cache.set('BV2:1', { url: 'https://b.mp4', backupUrls: [] });
+    // Touch BV1:1 so BV2:1 becomes the oldest LRU entry
+    expect(cache.get('BV1:1')?.url).toBe('https://a.mp4');
+    cache.set('BV3:1', { url: 'https://c.mp4', backupUrls: [] });
+    expect(cache.get('BV2:1')).toBeNull();
+    expect(cache.get('BV1:1')?.url).toBe('https://a.mp4');
+
+    // Expire TTL
+    nowMs += 6000;
+    expect(cache.get('BV1:1')).toBeNull();
+    cache.clear();
+    expect(cache.get('BV3:1')).toBeNull();
   });
 });

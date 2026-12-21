@@ -138,6 +138,7 @@ export function deriveThemePalette(
         : 'rgba(28, 34, 48, 0.82)',
     '--bui-glass-border': isLight ? 'rgba(255, 255, 255, 0.86)' : 'rgba(255, 255, 255, 0.13)',
     '--bui-glass-blur': blurPx,
+    '--bui-glass-filter': offBlur ? 'none' : `blur(${blurPx})`,
     '--bui-glass-shadow': isLight
       ? '0 8px 28px rgba(15, 23, 42, 0.08)'
       : '0 10px 32px rgba(0, 0, 0, 0.42)',

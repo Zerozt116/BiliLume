@@ -111,8 +111,11 @@ export function removeVideoCommentsShadowStyles(doc: Document = document): void 
  * Removes all injected video styles, clutter tags, and <bili-comments> ShadowRoot styles.
  */
 export function untagVideoDomStructure(doc: Document = document): void {
+  const ownedPeek = doc.documentElement.hasAttribute('data-bui-video-native');
   doc.documentElement.removeAttribute('data-bui-video-native');
-  doc.documentElement.removeAttribute('data-bui-native-peek');
+  if (ownedPeek) {
+    doc.documentElement.removeAttribute('data-bui-native-peek');
+  }
   doc.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
 
   const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-video-clutter]');
@@ -208,8 +211,8 @@ ${S} .bpx-player-sending-bar .bpx-player-video-btn-dm:hover {
 ${S} #viewbox_report,
 ${S} .video-info-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -237,8 +240,8 @@ ${S} #arc_toolbar_report,
 ${S} .video-toolbar-container,
 ${S} .video-toolbar-v1 {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -279,8 +282,8 @@ ${S} .video-desc-container,
 ${S} #v_tag,
 ${S} .video-tag-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -318,8 +321,8 @@ ${S} #commentapp,
 ${S} #comment,
 ${S} .comment-m-v1 {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -348,22 +351,6 @@ ${S} bili-comments {
   display: block;
 }
 
-/* Prevent nested backdrop-filter and double borders/padding on compound parent-child wrappers */
-${S} :is(#viewbox_report, .video-info-container) :is(#viewbox_report, .video-info-container),
-${S} :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1) :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1),
-${S} :is(#commentapp, #comment, .comment-m-v1) :is(#commentapp, #comment, .comment-m-v1),
-${S} :is(#v_upinfo, .up-panel-container) :is(#v_upinfo, .up-panel-container, .membersinfo-upcard-wrap),
-${S} :is(.playlist-video-action-list-container, .action-list-container) :is(.playlist-video-action-list-container, .action-list-container),
-${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-container, .recommend-list-v1) {
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
-}
-
 ${S} .bb-comment,
 ${S} .comment-container {
   background: transparent !important;
@@ -374,8 +361,8 @@ ${S} #v_upinfo,
 ${S} .up-panel-container,
 ${S} .membersinfo-upcard-wrap {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -447,8 +434,8 @@ ${S} .base-video-sections-v1,
 ${S} .action-list-container,
 ${S} .playlist-video-action-list-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -477,12 +464,31 @@ ${S} .action-list-item-wrap.on {
 ${S} .recommend-list-v1,
 ${S} .recommend-list-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
   padding: 12px !important;
+}
+
+/* Prevent nested backdrop-filter and double borders/padding on compound parent-child wrappers */
+${S} :is(#viewbox_report, .video-info-container) :is(#viewbox_report, .video-info-container),
+${S} :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1) :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1),
+${S} :is(#v_desc, .video-desc-container) :is(#v_desc, .video-desc-container),
+${S} :is(#v_tag, .video-tag-container) :is(#v_tag, .video-tag-container),
+${S} :is(#commentapp, #comment, .comment-m-v1) :is(#commentapp, #comment, .comment-m-v1),
+${S} :is(#v_upinfo, .up-panel-container) :is(#v_upinfo, .up-panel-container, .membersinfo-upcard-wrap),
+${S} :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1) :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1),
+${S} :is(.playlist-video-action-list-container, .action-list-container) :is(.playlist-video-action-list-container, .action-list-container),
+${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-container, .recommend-list-v1) {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 ${S} .video-page-card-small {
@@ -560,8 +566,8 @@ ${S} .van-popper,
 ${S} .video-share-popover,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   color: var(--bui-text-1) !important;

@@ -189,5 +189,6 @@ describe('buildSearchStyleCss', () => {
     expect(css).toContain('.bili-video-card__info');
     expect(css).toContain('em.keyword');
     expect(css).toContain('color: var(--bui-accent) !important');
+    expect(css).toContain('#i_cecream :is(.media-card, .b-user-info-card) .bili-video-card');
   });
 });

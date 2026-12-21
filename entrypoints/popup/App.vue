@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../src/adapters/registry';
 import BuiIcon from '../../src/components/BuiIcon.vue';
 import BuiLogo from '../../src/components/BuiLogo.vue';
-import { updateSettings, useSettingsStore } from '../../src/stores/settings';
+import { updateSettings, updateSettingsLive, useSettingsStore } from '../../src/stores/settings';
 import { normalizeHex, type PresetId, type ThemeMode } from '../../src/stores/settings-schema';
 import { PRESET_THEMES } from '../../src/theme/presets';
 import { deriveThemePalette, resolveColorMode, resolveSeedHex } from '../../src/theme/tokens';
@@ -59,7 +59,7 @@ function onColorInput(e: Event) {
   const normalized = normalizeHex((e.target as HTMLInputElement).value);
   if (!normalized) return;
   hexDraft.value = normalized;
-  void updateSettings((d) => {
+  updateSettingsLive((d) => {
     d.theme.colorSource = 'custom';
     d.theme.customAccentHex = normalized;
   });
@@ -106,6 +106,9 @@ function togglePage(id: PageId) {
       </div>
       <button
         type="button"
+        role="switch"
+        aria-label="全局启用或关闭 BiliLume"
+        :aria-checked="settings.enabled"
         class="popup-toggle"
         :class="{ 'is-on': settings.enabled }"
         title="全局启用 / 关闭 BiliLume"
@@ -187,6 +190,9 @@ function togglePage(id: PageId) {
           <span>{{ label }}</span>
           <button
             type="button"
+            role="switch"
+            :aria-label="`开关 ${label}`"
+            :aria-checked="settings.pageToggles[pageId]"
             class="popup-toggle"
             :class="{ 'is-on': settings.pageToggles[pageId] }"
             @click="togglePage(pageId)"

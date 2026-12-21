@@ -19,9 +19,7 @@ const drawerOpen = ref(false);
 
 const routeState = computed(() => isPageEnabled(props.currentUrl, settings.value));
 
-const visible = computed(
-  () => routeState.value.active && !props.isFullscreen && !props.isNativePeek,
-);
+const shellHidden = computed(() => props.isFullscreen || props.isNativePeek);
 
 watch(
   [() => props.systemPrefersDark, settings, () => routeState.value.active],
@@ -51,12 +49,13 @@ watch(
 </script>
 
 <template>
-  <div v-if="visible">
+  <div v-if="routeState.active" v-show="!shellHidden">
     <TopCapsuleBar
       :active-page="routeState.pageId"
       :current-url="props.currentUrl"
       :settings="settings"
       :drawer-open="drawerOpen"
+      :hidden="shellHidden"
       @toggle-drawer="drawerOpen = !drawerOpen"
     />
     <ThemeDrawer :settings="settings" :open="drawerOpen" @close="drawerOpen = false" />

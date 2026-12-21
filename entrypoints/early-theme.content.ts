@@ -32,8 +32,7 @@ export default defineContentScript({
       void browser.storage.local
         .get(SETTINGS_STORAGE_KEY)
         .then((res) => {
-          if (!res || !(SETTINGS_STORAGE_KEY in res)) return;
-          const settings = mergeSettings(res[SETTINGS_STORAGE_KEY]);
+          const settings = mergeSettings(res?.[SETTINGS_STORAGE_KEY]);
           const fresh = serializeEarlyState(settings, prefersDark);
           if (fresh === raw) return;
           try {

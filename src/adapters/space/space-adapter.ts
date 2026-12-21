@@ -446,6 +446,126 @@ export function removeSpaceInjectedDates(doc: Document = document): void {
   });
 }
 
+export interface SpaceMasterpieceDateHydratorOptions {
+  fetchPubdate: (bvid: string) => Promise<number | null>;
+  isActive?: () => boolean;
+  now?: () => number;
+  maxCacheEntries?: number;
+  negativeTtlMs?: number;
+}
+
+/**
+ * Hydrates missing publish dates on UP Space Representative Works (代表作) cards
+ * with SPA VDOM node-recycling cleanup, in-flight stale BVID guards, bounded LRU cache,
+ * and negative caching on failed lookups.
+ */
+export function createSpaceMasterpieceDateHydrator(
+  options: SpaceMasterpieceDateHydratorOptions,
+) {
+  const now = options.now ?? (() => Date.now());
+  const maxCacheEntries = options.maxCacheEntries ?? 300;
+  const negativeTtlMs = options.negativeTtlMs ?? 300_000;
+  const pubdateCache = new Map<string, string>();
+  const failedUntil = new Map<string, number>();
+  const inFlight = new Set<string>();
+
+  function getCachedDate(bvid: string): string | undefined {
+    const hit = pubdateCache.get(bvid);
+    if (hit !== undefined) {
+      pubdateCache.delete(bvid);
+      pubdateCache.set(bvid, hit);
+    }
+    return hit;
+  }
+
+  function setCachedDate(bvid: string, formatted: string): void {
+    failedUntil.delete(bvid);
+    if (pubdateCache.has(bvid)) {
+      pubdateCache.delete(bvid);
+    } else if (pubdateCache.size >= maxCacheEntries) {
+      const oldest = pubdateCache.keys().next().value;
+      if (oldest !== undefined) pubdateCache.delete(oldest);
+    }
+    pubdateCache.set(bvid, formatted);
+  }
+
+  function cardStillMatchesBvid(card: HTMLElement, bvid: string): boolean {
+    if (!card.isConnected) return false;
+    const anchors = card.querySelectorAll<HTMLAnchorElement>('a[href*="/video/BV"]');
+    for (const anchor of Array.from(anchors)) {
+      if (extractBvidFromUrl(anchor.getAttribute('href') ?? '') === bvid) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function sync(doc: Document = document): void {
+    if (options.isActive && !options.isActive()) return;
+    const targets = findSpaceMasterpieceCards(doc);
+    const targetMap = new Map<HTMLElement, string>();
+    for (const { card, bvid } of targets) {
+      targetMap.set(card, bvid);
+    }
+
+    // Remove stale injected dates when Vue recycles card DOM nodes across UP SPA transitions
+    doc.querySelectorAll<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}]`).forEach((injectedEl) => {
+      const ownerCard =
+        injectedEl.closest<HTMLElement>('.bili-video-card, .small-item') ?? injectedEl.parentElement;
+      const expectedBvid = ownerCard ? targetMap.get(ownerCard) : undefined;
+      if (!expectedBvid || injectedEl.dataset.buiBvid !== expectedBvid) {
+        injectedEl.remove();
+      }
+    });
+
+    const currentMs = now();
+    for (const { card, bvid } of targets) {
+      const existingNative = extractExistingCardDateText(card);
+      if (existingNative) {
+        card.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)?.remove();
+        setCachedDate(bvid, existingNative);
+        continue;
+      }
+
+      const cached = getCachedDate(bvid) ?? lookupSamePageDateByBvid(doc, bvid, card);
+      if (cached) {
+        setCachedDate(bvid, cached);
+        applySpaceCardInjectedDate(card, bvid, cached);
+        continue;
+      }
+
+      const failExp = failedUntil.get(bvid);
+      if (failExp !== undefined && failExp > currentMs) {
+        continue;
+      }
+      if (inFlight.has(bvid)) continue;
+
+      inFlight.add(bvid);
+      void options
+        .fetchPubdate(bvid)
+        .then((pubdate) => {
+          const formatted = pubdate && pubdate > 0 ? formatSpaceCardDate(pubdate, now()) : '';
+          if (formatted) {
+            setCachedDate(bvid, formatted);
+            if ((!options.isActive || options.isActive()) && cardStillMatchesBvid(card, bvid)) {
+              applySpaceCardInjectedDate(card, bvid, formatted);
+            }
+          } else {
+            failedUntil.set(bvid, now() + negativeTtlMs);
+          }
+        })
+        .catch(() => {
+          failedUntil.set(bvid, now() + negativeTtlMs);
+        })
+        .finally(() => {
+          inFlight.delete(bvid);
+        });
+    }
+  }
+
+  return { sync };
+}
+
 /**
  * Non-invasively tags Bilibili Space DOM containers (both new VUI Space and legacy Space)
  * with semantic data-bui-space-* attributes. Never moves, clones, or reparents Vue nodes.
@@ -523,8 +643,11 @@ export function tagSpaceDomStructure(doc: Document): void {
 }
 
 export function untagSpaceDomStructure(doc: Document): void {
+  const ownedPeek = doc.documentElement.hasAttribute('data-bui-space-native');
   doc.documentElement.removeAttribute('data-bui-space-native');
-  doc.documentElement.removeAttribute('data-bui-native-peek');
+  if (ownedPeek) {
+    doc.documentElement.removeAttribute('data-bui-native-peek');
+  }
   doc.getElementById(SPACE_STYLE_ELEMENT_ID)?.remove();
   removeSpaceInjectedDates(doc);
 
@@ -609,6 +732,17 @@ ${S} [data-bui-space-banner="true"] > :is(img, picture, video, canvas) {
   display: none !important;
 }
 
+${S} [data-bui-space-hero="true"] [data-bui-space-banner="true"] {
+  max-height: none !important;
+}
+
+${S} :not(html):not(body):not(#app):not(.s-space):not(.space-main):not(.wrapper):has(> [data-bui-space-hero="true"], > [data-bui-space-navbar="true"]) {
+  width: 100% !important;
+  max-width: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
 ${S} [data-bui-space-hero="true"] {
   position: relative !important;
   width: calc(100% - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))) !important;
@@ -622,8 +756,8 @@ ${S} [data-bui-space-hero="true"] {
   border-radius: 18px !important;
   background: var(--bui-glass-bg) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   color: var(--bui-text-1) !important;
@@ -849,8 +983,8 @@ ${S} [data-bui-space-navbar="true"] {
   padding: 6px 16px !important;
   border-radius: 999px !important;
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   box-sizing: border-box !important;
@@ -860,6 +994,9 @@ ${S} [data-bui-space-navbar="true"] {
   ${S} [data-bui-space-hero="true"],
   ${S} [data-bui-space-navbar="true"] {
     width: calc(100% - 24px) !important;
+  }
+  ${S} [data-bui-space-navbar="true"] {
+    border-radius: 16px !important;
   }
 }
 
@@ -968,13 +1105,11 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
   flex-direction: column !important;
   border-radius: 16px !important;
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   box-sizing: border-box !important;
-  content-visibility: auto;
-  contain-intrinsic-size: 0 260px;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease !important;
 }
 
@@ -1075,8 +1210,8 @@ ${S} .fav-dialog,
 ${S} .vui_popover-content,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   color: var(--bui-text-1) !important;

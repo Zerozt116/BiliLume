@@ -28,8 +28,8 @@
   padding: 8px 14px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated, rgba(24, 29, 40, 0.82));
-  backdrop-filter: blur(var(--bui-glass-blur, 16px));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur, 16px));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border, rgba(255, 255, 255, 0.2));
   box-shadow: var(--bui-glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.2));
   color: var(--bui-text-1, #f1f5f9);

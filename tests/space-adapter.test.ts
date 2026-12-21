@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applySpaceCardInjectedDate,
   buildSpaceStyleCss,
+  createSpaceMasterpieceDateHydrator,
   extractBvidFromUrl,
   extractExistingCardDateText,
   findSpaceMasterpieceCards,
@@ -526,5 +527,80 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     // Clean rollback removes all injected dates
     removeSpaceInjectedDates(document);
     expect(document.querySelector(`[${SPACE_INJECTED_DATE_ATTR}]`)).toBeNull();
+  });
+
+  it('cleans up stale Representative Works dates on SPA VDOM card recycling, guards stale async callbacks, and negative-caches failures', async () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <main class="space-main">
+          <section class="masterpiece-section">
+            <div class="sec-head"><span>代表作</span></div>
+            <div class="bili-video-card" id="recycled-card">
+              <div class="bili-video-card__wrap">
+                <div class="bili-video-card__details">
+                  <h3 class="bili-video-card__title"><a id="card-link" href="//www.bilibili.com/video/BV1UPA0001">UP A Video</a></h3>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    `;
+
+    let nowMs = 1_760_000_000_000;
+    let resolveA!: (v: number | null) => void;
+    const fetchPubdate = vi.fn((bvid: string) => {
+      if (bvid === 'BV1UPA0001') {
+        return new Promise<number | null>((resolve) => {
+          resolveA = resolve;
+        });
+      }
+      if (bvid === 'BV1UPB0002') {
+        return Promise.resolve(1_750_000_000);
+      }
+      return Promise.resolve(null);
+    });
+
+    const hydrator = createSpaceMasterpieceDateHydrator({
+      fetchPubdate,
+      now: () => nowMs,
+      negativeTtlMs: 300_000,
+    });
+
+    // 1. Start fetching BV1UPA0001, then simulate Vue SPA recycling the same DOM card to BV1UPB0002
+    hydrator.sync(document);
+    const link = document.getElementById('card-link') as HTMLAnchorElement;
+    link.setAttribute('href', '//www.bilibili.com/video/BV1UPB0002');
+    hydrator.sync(document);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const card = document.getElementById('recycled-card')!;
+    const injectedAfterB = card.querySelector<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}="true"]`);
+    expect(injectedAfterB?.dataset.buiBvid).toBe('BV1UPB0002');
+
+    // Stale BV1UPA0001 promise resolves late -> must NOT overwrite BV1UPB0002
+    resolveA(1_700_000_000);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(
+      card.querySelector<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)?.dataset.buiBvid,
+    ).toBe('BV1UPB0002');
+
+    // 2. Recycling to a failing BVID removes old BV1UPB0002 date and negative-caches the failure
+    link.setAttribute('href', '//www.bilibili.com/video/BV1FAIL003');
+    hydrator.sync(document);
+    expect(card.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)).toBeNull();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const failCallsBefore = fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1FAIL003').length;
+    hydrator.sync(document);
+    hydrator.sync(document);
+    const failCallsAfter = fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1FAIL003').length;
+    expect(failCallsBefore).toBe(1);
+    expect(failCallsAfter).toBe(1);
+
+    // After negative TTL expires, retry is allowed
+    nowMs += 301_000;
+    hydrator.sync(document);
+    expect(fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1FAIL003').length).toBe(2);
   });
 });

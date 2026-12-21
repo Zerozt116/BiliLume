@@ -276,7 +276,23 @@ async function loadWatchLater() {
   cards.value = res.data.cards;
 }
 
+function clearSearchDebounce() {
+  if (searchDebounce !== null) {
+    window.clearTimeout(searchDebounce);
+    searchDebounce = null;
+  }
+}
+
+function clearLibraryNativePeekAttr() {
+  const ownedPeek = document.documentElement.hasAttribute('data-bui-library-native');
+  document.documentElement.removeAttribute('data-bui-library-native');
+  if (ownedPeek) {
+    document.documentElement.removeAttribute('data-bui-native-peek');
+  }
+}
+
 async function refreshActiveTab() {
+  clearSearchDebounce();
   if (!isLibraryActive.value) return;
   activePreviewBvid.value = '';
   if (activeTab.value === 'history') {
@@ -289,6 +305,15 @@ async function refreshActiveTab() {
     }
   } else {
     await loadWatchLater();
+  }
+}
+
+function loadMoreActiveTab() {
+  if (!isLibraryActive.value || nativePeek.value || !hasMore.value || loadingMore.value) return;
+  if (activeTab.value === 'history') {
+    void loadHistory('append');
+  } else if (activeTab.value === 'favorites') {
+    void loadFavoriteItems('append');
   }
 }
 
@@ -320,6 +345,7 @@ function ensureLibraryHostHideStyle(active: boolean) {
 
 function selectTab(tab: LibraryTabId) {
   if (activeTab.value === tab) return;
+  clearSearchDebounce();
   libRequestSeq++;
   activeTab.value = tab;
   keyword.value = '';
@@ -340,6 +366,7 @@ function selectTab(tab: LibraryTabId) {
 
 function selectFolder(folderId: number) {
   if (activeFolderId.value === folderId) return;
+  clearSearchDebounce();
   libRequestSeq++;
   activeFolderId.value = folderId;
   cards.value = [];
@@ -355,6 +382,7 @@ function onKeywordInput() {
 }
 
 function clearKeyword() {
+  clearSearchDebounce();
   keyword.value = '';
   if (activeTab.value !== 'watchlater') {
     void refreshActiveTab();
@@ -409,11 +437,11 @@ async function handleRemoveCard(card: LibraryCard) {
 function toggleNativePeek() {
   nativePeek.value = !nativePeek.value;
   if (nativePeek.value) {
+    activePreviewBvid.value = '';
     document.documentElement.dataset.buiLibraryNative = 'true';
     document.documentElement.dataset.buiNativePeek = 'true';
   } else {
-    document.documentElement.removeAttribute('data-bui-library-native');
-    document.documentElement.removeAttribute('data-bui-native-peek');
+    clearLibraryNativePeekAttr();
   }
 }
 
@@ -444,10 +472,10 @@ watch(
     ensureLibraryHostHideStyle(active);
     if (!active) {
       libRequestSeq++;
+      clearSearchDebounce();
       nativePeek.value = false;
       activePreviewBvid.value = '';
-      document.documentElement.removeAttribute('data-bui-library-native');
-      document.documentElement.removeAttribute('data-bui-native-peek');
+      clearLibraryNativePeekAttr();
     } else {
       activeTab.value = resolveInitialLibraryTab(props.currentUrl);
       if (cards.value.length === 0 && !loading.value) {
@@ -484,10 +512,9 @@ watch(sentinelRef, (el, prev) => {
 onBeforeUnmount(() => {
   observer?.disconnect();
   if (toastTimer) window.clearTimeout(toastTimer);
-  if (searchDebounce) window.clearTimeout(searchDebounce);
+  clearSearchDebounce();
   ensureLibraryHostHideStyle(false);
-  document.documentElement.removeAttribute('data-bui-library-native');
-  document.documentElement.removeAttribute('data-bui-native-peek');
+  clearLibraryNativePeekAttr();
 });
 </script>
 
@@ -673,10 +700,19 @@ onBeforeUnmount(() => {
         />
       </section>
 
-      <!-- Infinite Scroll Sentinel -->
+      <!-- Infinite Scroll Sentinel + Wide-Screen Load More Fallback -->
       <div v-if="visibleCards.length > 0" ref="sentinelRef" class="bui-sentinel">
         <span v-if="loadingMore">正在加载更多...</span>
-        <span v-else-if="!hasMore">已经到底啦</span>
+        <button
+          v-else-if="hasMore"
+          type="button"
+          class="bui-lib-btn"
+          @click="loadMoreActiveTab"
+        >
+          <BuiIcon name="refresh" :size="13" />
+          <span>加载更多</span>
+        </button>
+        <span v-else>已经到底啦</span>
       </div>
     </main>
 

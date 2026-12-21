@@ -21,6 +21,7 @@ const props = defineProps<{
   currentUrl?: string;
   settings: BiliUiSettings;
   drawerOpen: boolean;
+  hidden?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -203,6 +204,7 @@ function onSearchBlur() {
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {
+  if (props.hidden) return;
   if (e.key === 'Escape' && searchFocused.value) {
     searchFocused.value = false;
     searchInputRef.value?.blur();
@@ -224,6 +226,7 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 
 let lastScrollY = 0;
 function handleScroll() {
+  if (props.hidden) return;
   if (!props.settings.navigation.autoHideOnScroll || searchFocused.value || props.drawerOpen) {
     barHiddenByScroll.value = false;
     return;
@@ -236,6 +239,16 @@ function handleScroll() {
   }
   lastScrollY = y;
 }
+
+watch(
+  () => props.hidden,
+  (isHidden) => {
+    if (isHidden) {
+      activeHover.value = null;
+      searchFocused.value = false;
+    }
+  },
+);
 
 watch(
   () => props.currentUrl,
@@ -396,6 +409,8 @@ onBeforeUnmount(() => {
           class="bui-rel"
           @mouseenter="openHover('watchlater')"
           @mouseleave="scheduleCloseHover"
+          @focusin="openHover('watchlater')"
+          @focusout="scheduleCloseHover"
         >
           <a class="bui-icon-btn" href="https://www.bilibili.com/watchlater/#/list">
             <BuiIcon name="clock" :size="15" />
@@ -457,6 +472,8 @@ onBeforeUnmount(() => {
           class="bui-rel"
           @mouseenter="openHover('messages')"
           @mouseleave="scheduleCloseHover"
+          @focusin="openHover('messages')"
+          @focusout="scheduleCloseHover"
         >
           <a
             class="bui-icon-btn"
@@ -477,19 +494,39 @@ onBeforeUnmount(() => {
             @mouseleave="scheduleCloseHover"
           >
             <div class="bui-dropdown-title"><span>消息中心</span></div>
-            <a class="bui-msg-link" href="https://message.bilibili.com/#/reply" target="_blank">
+            <a
+              class="bui-msg-link"
+              href="https://message.bilibili.com/#/reply"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <span>回复我的</span>
               <span v-if="unread.reply > 0" class="bui-msg-count">{{ unread.reply }}</span>
             </a>
-            <a class="bui-msg-link" href="https://message.bilibili.com/#/at" target="_blank">
+            <a
+              class="bui-msg-link"
+              href="https://message.bilibili.com/#/at"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <span>@ 我的</span>
               <span v-if="unread.at > 0" class="bui-msg-count">{{ unread.at }}</span>
             </a>
-            <a class="bui-msg-link" href="https://message.bilibili.com/#/love" target="_blank">
+            <a
+              class="bui-msg-link"
+              href="https://message.bilibili.com/#/love"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <span>收到的赞</span>
               <span v-if="unread.like > 0" class="bui-msg-count">{{ unread.like }}</span>
             </a>
-            <a class="bui-msg-link" href="https://message.bilibili.com/#/system" target="_blank">
+            <a
+              class="bui-msg-link"
+              href="https://message.bilibili.com/#/system"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <span>系统通知</span>
               <span v-if="unread.sysMsg > 0" class="bui-msg-count">{{ unread.sysMsg }}</span>
             </a>
@@ -512,6 +549,8 @@ onBeforeUnmount(() => {
           class="bui-rel"
           @mouseenter="openHover('profile')"
           @mouseleave="scheduleCloseHover"
+          @focusin="openHover('profile')"
+          @focusout="scheduleCloseHover"
         >
           <a
             class="bui-avatar-btn"

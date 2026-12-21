@@ -89,6 +89,11 @@ export function readActiveMomentsTabLabel(doc: Document = document): string | nu
   return (active.textContent ?? '').trim();
 }
 
+export function hasMomentsVideoTab(doc: Document = document): boolean {
+  const tabs = doc.querySelectorAll<HTMLElement>('.bili-dyn-list-tabs .bili-dyn-list-tabs__item');
+  return Array.from(tabs).some((tab) => (tab.textContent ?? '').trim() === '视频投稿');
+}
+
 export function removeMomentsCommentsShadowStyles(doc: Document = document): void {
   const commentHosts = doc.querySelectorAll<HTMLElement>('bili-comments');
   for (const host of Array.from(commentHosts)) {
@@ -100,8 +105,11 @@ export function removeMomentsCommentsShadowStyles(doc: Document = document): voi
  * Removes all injected moments styles, tags, and <bili-comments> ShadowRoot styles.
  */
 export function untagMomentsDomStructure(doc: Document = document): void {
+  const ownedPeek = doc.documentElement.hasAttribute('data-bui-moments-native');
   doc.documentElement.removeAttribute('data-bui-moments-native');
-  doc.documentElement.removeAttribute('data-bui-native-peek');
+  if (ownedPeek) {
+    doc.documentElement.removeAttribute('data-bui-native-peek');
+  }
   doc.documentElement.removeAttribute('data-bui-moments-video-only');
   doc.getElementById(MOMENTS_STYLE_ELEMENT_ID)?.remove();
 
@@ -195,8 +203,8 @@ ${S} .bili-dyn-detail {
 ${S} .bili-dyn-publishing,
 ${S} .bili-dyn-up-list {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -229,8 +237,8 @@ ${S} .bili-dyn-list-tabs {
   height: auto !important;
   min-height: 0 !important;
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -292,15 +300,13 @@ ${S} .bili-dyn-list-tabs__item::before {
 /* ===== 4. CENTERED FROSTED DYNAMIC CARDS (SINGLE-LAYER BLUR, 120HZ) ===== */
 ${S} .bili-dyn-item {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   box-shadow: var(--bui-glass-shadow) !important;
   margin-bottom: 14px !important;
   color: var(--bui-text-1) !important;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 260px;
 }
 
 ${S} .bili-dyn-title__text:not(.bili-dyn-title__text--vip) {
@@ -405,12 +411,16 @@ ${S} .vui_popover-content,
 ${S} .bili-dyn-more__menu,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   color: var(--bui-text-1) !important;
   box-shadow: var(--bui-glass-shadow) !important;
+}
+${S} .bili-dyn-item :is(.bili-dyn-more__menu, .vui_popover-content) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 `.trim();
 }

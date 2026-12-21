@@ -6,11 +6,28 @@ import { buildHostThemeCss, resolveColorMode } from './tokens';
 export const EARLY_STATE_STORAGE_KEY = 'bui:early-state-v1';
 export const EARLY_STYLE_ELEMENT_ID = 'bui-early-tokens';
 
+export type EarlyThemeConfig = Pick<
+  BiliUiSettings['theme'],
+  'mode' | 'colorSource' | 'presetId' | 'customAccentHex' | 'ambientFollowAccent' | 'glassBlurLevel'
+>;
+
 export interface EarlyStateSnapshot {
   enabled: boolean;
   mode: ThemeMode;
+  theme?: EarlyThemeConfig;
   pageToggles: Record<PageId, boolean>;
   hostCss: string;
+}
+
+function pickEarlyTheme(theme: BiliUiSettings['theme']): EarlyThemeConfig {
+  return {
+    mode: theme.mode,
+    colorSource: theme.colorSource,
+    presetId: theme.presetId,
+    customAccentHex: theme.customAccentHex,
+    ambientFollowAccent: theme.ambientFollowAccent,
+    glassBlurLevel: theme.glassBlurLevel,
+  };
 }
 
 export function serializeEarlyState(
@@ -20,6 +37,7 @@ export function serializeEarlyState(
   const snapshot: EarlyStateSnapshot = {
     enabled: settings.enabled,
     mode: settings.theme.mode,
+    theme: pickEarlyTheme(settings.theme),
     pageToggles: { ...settings.pageToggles },
     hostCss: buildHostThemeCss(settings, systemPrefersDark),
   };
@@ -33,20 +51,22 @@ function parseSnapshot(rawSnapshot: string | null, systemPrefersDark: boolean): 
       if (
         parsed &&
         typeof parsed.enabled === 'boolean' &&
-        typeof parsed.hostCss === 'string' &&
         parsed.pageToggles &&
         typeof parsed.pageToggles === 'object'
       ) {
         const merged = mergeSettings({
           enabled: parsed.enabled,
-          theme: { mode: parsed.mode },
+          theme: parsed.theme ?? { mode: parsed.mode },
           pageToggles: parsed.pageToggles,
         });
         return {
           enabled: merged.enabled,
           mode: merged.theme.mode,
+          theme: pickEarlyTheme(merged.theme),
           pageToggles: merged.pageToggles,
-          hostCss: parsed.hostCss,
+          // Always derive hostCss deterministically from validated theme tokens;
+          // never trust raw CSS strings stored in Main-World window.localStorage.
+          hostCss: buildHostThemeCss(merged, systemPrefersDark),
         };
       }
     } catch {
@@ -57,6 +77,7 @@ function parseSnapshot(rawSnapshot: string | null, systemPrefersDark: boolean): 
   return {
     enabled: DEFAULT_SETTINGS.enabled,
     mode: DEFAULT_SETTINGS.theme.mode,
+    theme: pickEarlyTheme(DEFAULT_SETTINGS.theme),
     pageToggles: { ...DEFAULT_SETTINGS.pageToggles },
     hostCss: buildHostThemeCss(DEFAULT_SETTINGS, systemPrefersDark),
   };

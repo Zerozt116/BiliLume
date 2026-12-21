@@ -80,13 +80,14 @@ function stopPlayback() {
 }
 
 async function fetchPreviewStream(bvid: string, cid: number): Promise<VideoPreviewData | null> {
-  const cached = libraryPreviewCache.get(bvid);
+  const cacheKey = `${bvid}:${cid || 0}`;
+  const cached = libraryPreviewCache.get(cacheKey);
   if (cached) return cached;
   try {
     const req: BgProxyRequest = { type: 'bui:video-preview', bvid, cid };
     const res = (await browser.runtime.sendMessage(req)) as BgProxyResponse | undefined;
     if (res && res.ok && 'url' in res.data) {
-      libraryPreviewCache.set(bvid, res.data);
+      libraryPreviewCache.set(cacheKey, res.data);
       return res.data;
     }
   } catch {
@@ -169,7 +170,7 @@ function onVideoError() {
       }
     });
   } else {
-    if (props.card.bvid) libraryPreviewCache.delete(props.card.bvid);
+    if (props.card.bvid) libraryPreviewCache.delete(`${props.card.bvid}:${props.card.cid || 0}`);
     isLoadingPreview.value = false;
     videoPlaying.value = false;
   }
@@ -183,9 +184,9 @@ function toggleMute() {
 }
 
 watch(
-  () => props.isPreviewActive,
-  (active) => {
-    if (!active) stopPlayback();
+  [() => props.isPreviewActive, () => props.hoverPreviewEnabled],
+  ([active, enabled]) => {
+    if (!active || !enabled) stopPlayback();
   },
 );
 

@@ -53,4 +53,28 @@ describe('applyEarlyStateToDocument', () => {
     expect(active).toBe(true);
     expect(document.getElementById(EARLY_STYLE_ELEMENT_ID)).not.toBeNull();
   });
+
+  it('ignores tampered Main-World localStorage hostCss and deterministically regenerates CSS from validated theme config', () => {
+    const poisoned = JSON.stringify({
+      enabled: true,
+      mode: 'dark',
+      theme: {
+        mode: 'dark',
+        colorSource: 'custom',
+        presetId: 'sakura',
+        customAccentHex: '#10B981',
+        ambientFollowAccent: true,
+        glassBlurLevel: 'off',
+      },
+      pageToggles: DEFAULT_SETTINGS.pageToggles,
+      hostCss: 'body { background: url("https://evil.example/exfil") !important; }',
+    });
+
+    const active = applyEarlyStateToDocument(document, 'https://www.bilibili.com/', poisoned, true);
+    expect(active).toBe(true);
+    const css = document.getElementById(EARLY_STYLE_ELEMENT_ID)?.textContent ?? '';
+    expect(css).not.toContain('evil.example');
+    expect(css).toContain('--bui-glass-filter: none');
+    expect(css).toContain('--bui-container-max: 2560px');
+  });
 });

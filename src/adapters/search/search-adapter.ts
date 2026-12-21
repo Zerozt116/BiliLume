@@ -137,8 +137,11 @@ export function tagSearchDomStructure(doc: Document = document): void {
  * Removes all injected search styles and structural data attributes.
  */
 export function untagSearchDomStructure(doc: Document = document): void {
+  const ownedPeek = doc.documentElement.hasAttribute('data-bui-search-native');
   doc.documentElement.removeAttribute('data-bui-search-native');
-  doc.documentElement.removeAttribute('data-bui-native-peek');
+  if (ownedPeek) {
+    doc.documentElement.removeAttribute('data-bui-native-peek');
+  }
   doc.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
 
   const tagged = doc.querySelectorAll<HTMLElement>(
@@ -255,8 +258,8 @@ ${S} .vui_tabs,
 ${S} .search-layout .vui_tabs,
 ${S} .search-header .vui_tabs {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -297,8 +300,8 @@ ${S} .more-conditions,
 ${S} .search-layout .more-conditions,
 ${S} .search-header .more-conditions {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -409,8 +412,8 @@ ${S} #i_cecream .bili-video-card,
 ${S} .search-layout .bili-video-card,
 ${S} .bili-video-card {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -470,6 +473,7 @@ ${S} .bili-video-card .bili-video-card__info--right {
   flex: 1 !important;
 }
 
+${S} .bili-video-card__cover,
 ${S} .bili-video-card__image,
 ${S} .bili-video-card__wrap .bili-video-card__image--wrap {
   border-radius: 11px !important;
@@ -516,8 +520,8 @@ ${S} .media-card,
 ${S} .b-user-info-card,
 ${S} .bili-live-card {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: blur(var(--bui-glass-blur)) !important;
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur)) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -531,6 +535,8 @@ ${S} .b-user-info-card h2 {
   color: var(--bui-text-1) !important;
 }
 
+${S} #i_cecream :is(.media-card, .b-user-info-card) .bili-video-card,
+${S} .search-layout :is(.media-card, .b-user-info-card) .bili-video-card,
 ${S} :is(.media-card, .b-user-info-card) .bili-video-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

@@ -34,6 +34,8 @@ export default defineContentScript({
     let hoveredCard: HTMLElement | null = null;
     let activeVideoEl: HTMLVideoElement | null = null;
     let activeBarEl: HTMLDivElement | null = null;
+    let patchedAnchorEl: HTMLElement | null = null;
+    let patchedAnchorPrevPosition = '';
     let previewSessionId = 0;
     let runtimeConnected = false;
     let mounted = false;
@@ -58,6 +60,11 @@ export default defineContentScript({
       if (activeBarEl) {
         activeBarEl.remove();
         activeBarEl = null;
+      }
+      if (patchedAnchorEl) {
+        patchedAnchorEl.style.position = patchedAnchorPrevPosition;
+        patchedAnchorEl = null;
+        patchedAnchorPrevPosition = '';
       }
       hoveredCard = null;
     }
@@ -140,6 +147,11 @@ export default defineContentScript({
         }
       });
 
+      if (coverBox === anchor && !anchor.style.position) {
+        patchedAnchorEl = anchor;
+        patchedAnchorPrevPosition = anchor.style.position;
+        anchor.style.position = 'relative';
+      }
       coverBox.appendChild(video);
       coverBox.appendChild(bar);
       activeVideoEl = video;
@@ -253,7 +265,8 @@ export default defineContentScript({
                 hoverPreviewEnabled = hoverEnabled;
                 if (!active || peek || !hoverEnabled) {
                   stopSearchPreview();
-                } else {
+                }
+                if (active && !peek) {
                   scheduleTag();
                 }
               },
@@ -284,8 +297,8 @@ export default defineContentScript({
           if (mounted) {
             ui.remove();
             mounted = false;
+            untagSearchDomStructure(document);
           }
-          untagSearchDomStructure(document);
         }
       },
       { immediate: true, deep: true },
@@ -309,8 +322,8 @@ export default defineContentScript({
       if (mounted) {
         ui.remove();
         mounted = false;
+        untagSearchDomStructure(document);
       }
-      untagSearchDomStructure(document);
     });
   },
 });

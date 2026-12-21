@@ -15,7 +15,18 @@ const settingsRef = ref<BiliUiSettings>(mergeSettings(DEFAULT_SETTINGS));
 const localWallpaperRef = ref<string>('');
 const initializedRef = ref(false);
 
-let listenerBound = false;
+let boundOnChangedTarget: unknown = null;
+let inFlightInit: Promise<void> | null = null;
+let pendingSettingsWrites = 0;
+let pendingWallpaperWrites = 0;
+let livePersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelLivePersistTimer(): void {
+  if (livePersistTimer !== null) {
+    clearTimeout(livePersistTimer);
+    livePersistTimer = null;
+  }
+}
 
 export function isValidWallpaperDataUrl(val: unknown): val is string {
   return (
@@ -26,33 +37,49 @@ export function isValidWallpaperDataUrl(val: unknown): val is string {
 }
 
 async function loadInitialState(): Promise<void> {
-  try {
-    const result = await browser.storage.local.get([
-      SETTINGS_STORAGE_KEY,
-      WALLPAPER_DATA_STORAGE_KEY,
-    ]);
-    settingsRef.value = mergeSettings(result[SETTINGS_STORAGE_KEY]);
-    const rawWp = result[WALLPAPER_DATA_STORAGE_KEY];
-    localWallpaperRef.value = isValidWallpaperDataUrl(rawWp) ? rawWp : '';
-  } catch {
-    settingsRef.value = mergeSettings(DEFAULT_SETTINGS);
-  } finally {
-    initializedRef.value = true;
+  if (inFlightInit) {
+    return inFlightInit;
   }
+  inFlightInit = (async () => {
+    try {
+      const result = await browser.storage.local.get([
+        SETTINGS_STORAGE_KEY,
+        WALLPAPER_DATA_STORAGE_KEY,
+      ]);
+      if (pendingSettingsWrites === 0 && livePersistTimer === null) {
+        settingsRef.value = mergeSettings(result[SETTINGS_STORAGE_KEY]);
+      }
+      if (pendingWallpaperWrites === 0) {
+        const rawWp = result[WALLPAPER_DATA_STORAGE_KEY];
+        localWallpaperRef.value = isValidWallpaperDataUrl(rawWp) ? rawWp : '';
+      }
+    } catch {
+      if (pendingSettingsWrites === 0 && livePersistTimer === null) {
+        settingsRef.value = mergeSettings(DEFAULT_SETTINGS);
+      }
+    } finally {
+      initializedRef.value = true;
+    }
 
-  if (!listenerBound) {
-    listenerBound = true;
-    browser.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName !== 'local') return;
-      if (changes[SETTINGS_STORAGE_KEY]) {
-        settingsRef.value = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
-      }
-      if (changes[WALLPAPER_DATA_STORAGE_KEY]) {
-        const nextWp = changes[WALLPAPER_DATA_STORAGE_KEY].newValue;
-        localWallpaperRef.value = isValidWallpaperDataUrl(nextWp) ? nextWp : '';
-      }
-    });
-  }
+    const onChanged = browser.storage?.onChanged;
+    if (onChanged && boundOnChangedTarget !== onChanged) {
+      boundOnChangedTarget = onChanged;
+      onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'local') return;
+        if (changes[SETTINGS_STORAGE_KEY] && pendingSettingsWrites === 0 && livePersistTimer === null) {
+          settingsRef.value = mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
+        }
+        if (changes[WALLPAPER_DATA_STORAGE_KEY] && pendingWallpaperWrites === 0) {
+          const nextWp = changes[WALLPAPER_DATA_STORAGE_KEY].newValue;
+          localWallpaperRef.value = isValidWallpaperDataUrl(nextWp) ? nextWp : '';
+        }
+      });
+    }
+  })().finally(() => {
+    inFlightInit = null;
+  });
+
+  return inFlightInit;
 }
 
 function clonePlainSettings(source: BiliUiSettings): BiliUiSettings {
@@ -60,31 +87,84 @@ function clonePlainSettings(source: BiliUiSettings): BiliUiSettings {
 }
 
 export async function saveSettings(next: BiliUiSettings): Promise<void> {
+  cancelLivePersistTimer();
   const sanitized = mergeSettings(toRaw(next));
   settingsRef.value = sanitized;
-  await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: sanitized });
+  pendingSettingsWrites++;
+  try {
+    await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: sanitized });
+  } finally {
+    pendingSettingsWrites = Math.max(0, pendingSettingsWrites - 1);
+  }
 }
 
 export async function updateSettings(
   mutator: (draft: BiliUiSettings) => void,
 ): Promise<BiliUiSettings> {
+  cancelLivePersistTimer();
   const draft = clonePlainSettings(settingsRef.value);
   mutator(draft);
   const sanitized = mergeSettings(toRaw(draft));
   settingsRef.value = sanitized;
-  await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: sanitized });
+  pendingSettingsWrites++;
+  try {
+    await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: sanitized });
+  } finally {
+    pendingSettingsWrites = Math.max(0, pendingSettingsWrites - 1);
+  }
   return sanitized;
 }
 
-export async function saveLocalWallpaper(dataUrl: string): Promise<void> {
-  if (!isValidWallpaperDataUrl(dataUrl)) return;
+/**
+ * Optimistically applies high-frequency live drag edits (color picker / range sliders)
+ * synchronously at 120Hz while coalescing storage IPC writes and suppressing stale self-echoes.
+ */
+export function updateSettingsLive(
+  mutator: (draft: BiliUiSettings) => void,
+  delayMs = 80,
+): BiliUiSettings {
+  const draft = clonePlainSettings(settingsRef.value);
+  mutator(draft);
+  const sanitized = mergeSettings(toRaw(draft));
+  settingsRef.value = sanitized;
+
+  cancelLivePersistTimer();
+  livePersistTimer = setTimeout(() => {
+    livePersistTimer = null;
+    const latest = clonePlainSettings(settingsRef.value);
+    pendingSettingsWrites++;
+    void Promise.resolve(browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: latest }))
+      .catch(() => {
+        // ignore transient storage errors
+      })
+      .finally(() => {
+        pendingSettingsWrites = Math.max(0, pendingSettingsWrites - 1);
+      });
+  }, delayMs);
+
+  return sanitized;
+}
+
+export async function saveLocalWallpaper(dataUrl: string): Promise<boolean> {
+  if (!isValidWallpaperDataUrl(dataUrl)) return false;
   localWallpaperRef.value = dataUrl;
-  await browser.storage.local.set({ [WALLPAPER_DATA_STORAGE_KEY]: dataUrl });
+  pendingWallpaperWrites++;
+  try {
+    await browser.storage.local.set({ [WALLPAPER_DATA_STORAGE_KEY]: dataUrl });
+    return true;
+  } finally {
+    pendingWallpaperWrites = Math.max(0, pendingWallpaperWrites - 1);
+  }
 }
 
 export async function clearLocalWallpaper(): Promise<void> {
   localWallpaperRef.value = '';
-  await browser.storage.local.remove(WALLPAPER_DATA_STORAGE_KEY);
+  pendingWallpaperWrites++;
+  try {
+    await browser.storage.local.remove(WALLPAPER_DATA_STORAGE_KEY);
+  } finally {
+    pendingWallpaperWrites = Math.max(0, pendingWallpaperWrites - 1);
+  }
 }
 
 export function useSettingsStore() {
@@ -98,13 +178,14 @@ export function useSettingsStore() {
     ready: loadInitialState,
     saveSettings,
     updateSettings,
+    updateSettingsLive,
     saveLocalWallpaper,
     clearLocalWallpaper,
   };
 }
 
 /**
- * Mirrors compact early-state snapshot to localStorage (< 3KB) and updates host document
+ * Mirrors compact early-state snapshot to localStorage (< 6KB) and updates host document
  * theme tokens & optional wallpaper layer.
  */
 export function syncDocumentTheme(

@@ -1,13 +1,8 @@
 import { createApp, h, reactive, watch } from 'vue';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
-  applySpaceCardInjectedDate,
+  createSpaceMasterpieceDateHydrator,
   extractBvidFromUrl,
-  extractExistingCardDateText,
-  findSpaceMasterpieceCards,
-  formatSpaceCardDate,
-  lookupSamePageDateByBvid,
-  SPACE_INJECTED_DATE_ATTR,
   tagSpaceDomStructure,
   untagSpaceDomStructure,
 } from '../../src/adapters/space/space-adapter';
@@ -37,8 +32,6 @@ export default defineContentScript({
 
     // Delegated hover preview state for Space video cards
     const previewCache = createPreviewDataCache();
-    const pubdateCache = new Map<string, string>();
-    const inFlightPubdates = new Set<string>();
     let hoverTimer: number | null = null;
     let hoveredCard: HTMLElement | null = null;
     let activeVideoEl: HTMLVideoElement | null = null;
@@ -188,46 +181,20 @@ export default defineContentScript({
       }
     }
 
-    function syncMasterpieceDates() {
-      if (!spaceActive || spaceNativePeek) return;
-      const targets = findSpaceMasterpieceCards(document);
-      for (const { card, bvid } of targets) {
-        const existingNative = extractExistingCardDateText(card);
-        if (existingNative) {
-          card.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)?.remove();
-          pubdateCache.set(bvid, existingNative);
-          continue;
-        }
-
-        const cached = pubdateCache.get(bvid) ?? lookupSamePageDateByBvid(document, bvid, card);
-        if (cached) {
-          pubdateCache.set(bvid, cached);
-          applySpaceCardInjectedDate(card, bvid, cached);
-          continue;
-        }
-
-        if (inFlightPubdates.has(bvid)) continue;
-        inFlightPubdates.add(bvid);
+    const masterpieceDateHydrator = createSpaceMasterpieceDateHydrator({
+      isActive: () => spaceActive && !spaceNativePeek,
+      async fetchPubdate(bvid) {
         const req: BgProxyRequest = { type: 'bui:video-pubdate', bvid };
-        void (browser.runtime.sendMessage(req) as Promise<BgProxyResponse | undefined>)
-          .then((res) => {
-            if (res && res.ok && 'pubdate' in res.data && res.data.pubdate > 0) {
-              const formatted = formatSpaceCardDate(res.data.pubdate);
-              if (formatted) {
-                pubdateCache.set(bvid, formatted);
-                if (spaceActive && !spaceNativePeek && card.isConnected) {
-                  applySpaceCardInjectedDate(card, bvid, formatted);
-                }
-              }
-            }
-          })
-          .catch(() => {
-            // ignore transient network errors
-          })
-          .finally(() => {
-            inFlightPubdates.delete(bvid);
-          });
-      }
+        const res = (await browser.runtime.sendMessage(req)) as BgProxyResponse | undefined;
+        if (res && res.ok && 'pubdate' in res.data && res.data.pubdate > 0) {
+          return res.data.pubdate;
+        }
+        return null;
+      },
+    });
+
+    function syncMasterpieceDates() {
+      masterpieceDateHydrator.sync(document);
     }
 
     // Throttled MutationObserver to tag dynamically mounted Vue Space tabs & grids
@@ -312,7 +279,8 @@ export default defineContentScript({
                 hoverPreviewEnabled = hoverEnabled;
                 if (!active || peek || !hoverEnabled) {
                   stopSpacePreview();
-                } else {
+                }
+                if (active && !peek) {
                   scheduleTag();
                 }
               },
@@ -343,8 +311,8 @@ export default defineContentScript({
           if (mounted) {
             ui.remove();
             mounted = false;
+            untagSpaceDomStructure(document);
           }
-          untagSpaceDomStructure(document);
         }
       },
       { immediate: true, deep: true },
@@ -368,8 +336,8 @@ export default defineContentScript({
       if (mounted) {
         ui.remove();
         mounted = false;
+        untagSpaceDomStructure(document);
       }
-      untagSpaceDomStructure(document);
     });
   },
 });

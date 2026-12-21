@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   DISMISSED_BVIDS_STORAGE_KEY,
   filterHomeCards,
@@ -64,6 +64,7 @@ const toast = ref<ToastState | null>(null);
 let toastTimer: number | null = null;
 
 const sentinelRef = ref<HTMLElement | null>(null);
+const floatingRefreshBtnRef = ref<HTMLButtonElement | null>(null);
 let observer: IntersectionObserver | null = null;
 
 const dismissedSet = computed(() => new Set(dismissedBvids.value));
@@ -193,15 +194,24 @@ function refreshCurrentTab() {
   void fetchFeed('reset');
 }
 
+function clearHomeNativePeekAttr() {
+  const ownedPeek = document.documentElement.hasAttribute('data-bui-home-native');
+  document.documentElement.removeAttribute('data-bui-home-native');
+  if (ownedPeek) {
+    document.documentElement.removeAttribute('data-bui-native-peek');
+  }
+}
+
 function setNativePeek(val: boolean) {
   nativePeek.value = val;
   if (val) {
     scrolledPastThreshold.value = false;
+    activePreviewBvid.value = '';
     document.documentElement.dataset.buiHomeNative = 'true';
     document.documentElement.dataset.buiNativePeek = 'true';
   } else {
-    document.documentElement.removeAttribute('data-bui-home-native');
-    document.documentElement.removeAttribute('data-bui-native-peek');
+    clearHomeNativePeekAttr();
+    void nextTick(handleScroll);
   }
 }
 
@@ -312,6 +322,12 @@ watch(
   { immediate: true },
 );
 
+watch(showFloatingRefresh, (visible) => {
+  if (!visible) {
+    floatingRefreshBtnRef.value?.blur();
+  }
+});
+
 watch(sentinelRef, (el) => {
   observer?.disconnect();
   if (!el) return;
@@ -338,8 +354,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleScroll);
   observer?.disconnect();
   if (toastTimer) window.clearTimeout(toastTimer);
-  document.documentElement.removeAttribute('data-bui-home-native');
-  document.documentElement.removeAttribute('data-bui-native-peek');
+  clearHomeNativePeekAttr();
 });
 </script>
 
@@ -482,6 +497,7 @@ onBeforeUnmount(() => {
 
       <!-- Floating Refresh Button (icon-only rounded square, appears after scrolling past first screen) -->
       <button
+        ref="floatingRefreshBtnRef"
         type="button"
         class="bui-floating-refresh-btn"
         :class="{ 'is-visible': showFloatingRefresh }"

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBgProxyHandler } from '../src/utils/bg-proxy';
+import { createBgProxyHandler, isTrustedSender } from '../src/utils/bg-proxy';
 
 describe('createBgProxyHandler', () => {
   it('caches unread count within 60s TTL and refreshes after expiry', async () => {
@@ -419,5 +419,89 @@ describe('createBgProxyHandler', () => {
     expect(first).toEqual({ ok: true, data: { pubdate: 1730000000 } });
     expect(second).toEqual({ ok: true, data: { pubdate: 1730000000 } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces fail-closed isTrustedSender checks on runtimeId and origin', () => {
+    const ownId = 'abcdefghijklmnop';
+    expect(isTrustedSender(undefined, ownId)).toBe(false);
+    expect(isTrustedSender({ url: 'https://www.bilibili.com/' }, ownId)).toBe(false);
+    expect(isTrustedSender({ id: ownId }, ownId)).toBe(false);
+    expect(isTrustedSender({ id: 'other-ext', url: 'https://www.bilibili.com/' }, ownId)).toBe(false);
+    expect(isTrustedSender({ id: ownId, url: 'chrome-extension://other-ext/popup.html' }, ownId)).toBe(
+      false,
+    );
+    expect(isTrustedSender({ id: ownId, url: 'https://notbilibili.com/' }, ownId)).toBe(false);
+    expect(isTrustedSender({ id: ownId, url: 'about:blank' }, ownId)).toBe(false);
+
+    expect(isTrustedSender({ id: ownId, url: `chrome-extension://${ownId}/popup.html` }, ownId)).toBe(
+      true,
+    );
+    expect(isTrustedSender({ id: ownId, url: 'moz-extension://1234-5678/popup.html' }, ownId)).toBe(
+      true,
+    );
+    expect(isTrustedSender({ id: ownId, url: 'https://www.bilibili.com/video/BV1xx' }, ownId)).toBe(
+      true,
+    );
+    expect(isTrustedSender({ id: ownId, url: 'https://space.bilibili.com/12345' }, ownId)).toBe(true);
+  });
+
+  it('isolates multi-part video preview cache entries by cid and coalesces concurrent /nav requests', async () => {
+    let navCalls = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/x/web-interface/nav/stat')) {
+        return new Response(JSON.stringify({ code: 0, data: { following: 5, follower: 10 } }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/x/web-interface/nav')) {
+        navCalls++;
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              isLogin: true,
+              mid: 42,
+              uname: 'User42',
+              face: 'https://i0.hdslb.com/face.jpg',
+              wbi_img: {
+                img_url: 'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+                sub_url: 'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/player/wbi/playurl')) {
+        const parsed = new URL(url);
+        const cid = parsed.searchParams.get('cid');
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { durl: [{ url: `https://upos.bilivideo.com/part-${cid}.mp4` }] },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: -404 }), { status: 404 });
+    });
+
+    const handler = createBgProxyHandler({ fetchImpl: fetchMock as unknown as typeof fetch });
+    // Concurrent nav-profile + video-preview (which needs WBI keys) must coalesce /nav into 1 call
+    const [profileRes, p1Res, p2Res] = await Promise.all([
+      handler({ type: 'bui:nav-profile' }),
+      handler({ type: 'bui:video-preview', bvid: 'BV1MULTI', cid: 111 }),
+      handler({ type: 'bui:video-preview', bvid: 'BV1MULTI', cid: 222 }),
+    ]);
+
+    expect(profileRes.ok).toBe(true);
+    expect(navCalls).toBe(1);
+    expect(p1Res.ok).toBe(true);
+    expect(p2Res.ok).toBe(true);
+    if (p1Res.ok && 'url' in p1Res.data && p2Res.ok && 'url' in p2Res.data) {
+      expect(p1Res.data.url).toContain('part-111.mp4');
+      expect(p2Res.data.url).toContain('part-222.mp4');
+    }
   });
 });

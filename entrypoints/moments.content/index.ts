@@ -137,8 +137,8 @@ export default defineContentScript({
           if (mounted) {
             ui.remove();
             mounted = false;
+            untagMomentsDomStructure(document);
           }
-          untagMomentsDomStructure(document);
         }
       },
       { immediate: true, deep: true },
@@ -161,8 +161,8 @@ export default defineContentScript({
       if (mounted) {
         ui.remove();
         mounted = false;
+        untagMomentsDomStructure(document);
       }
-      untagMomentsDomStructure(document);
     });
   },
 });

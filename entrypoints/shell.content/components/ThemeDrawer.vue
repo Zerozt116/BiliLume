@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../../src/adapters/registry';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
 import BuiLogo from '../../../src/components/BuiLogo.vue';
@@ -7,6 +7,7 @@ import {
   clearLocalWallpaper,
   saveLocalWallpaper,
   updateSettings,
+  updateSettingsLive,
 } from '../../../src/stores/settings';
 import {
   normalizeHex,
@@ -33,6 +34,31 @@ const hexInvalid = ref(false);
 const wallpaperUrlDraft = ref(
   props.settings.theme.wallpaper.source === 'url' ? props.settings.theme.wallpaper.url : '',
 );
+const wallpaperUrlInvalid = ref(false);
+const wallpaperError = ref('');
+
+function onDrawerKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.open) {
+    e.preventDefault();
+    emit('close');
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen) {
+      window.addEventListener('keydown', onDrawerKeydown, true);
+    } else {
+      window.removeEventListener('keydown', onDrawerKeydown, true);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onDrawerKeydown, true);
+});
 
 watch(
   () => props.settings.theme.customAccentHex,
@@ -72,7 +98,7 @@ function onNativeColorInput(e: Event) {
   if (!normalized) return;
   hexDraft.value = normalized;
   hexInvalid.value = false;
-  void updateSettings((d) => {
+  updateSettingsLive((d) => {
     d.theme.colorSource = 'custom';
     d.theme.customAccentHex = normalized;
   });
@@ -157,12 +183,46 @@ function toggleWallpaperEnabled() {
   });
 }
 
-function commitWallpaperUrl() {
+async function commitWallpaperUrl() {
   const url = wallpaperUrlDraft.value.trim();
-  void updateSettings((d) => {
-    d.theme.wallpaper.source = url ? 'url' : 'none';
-    d.theme.wallpaper.url = url;
-    d.theme.wallpaper.enabled = Boolean(url);
+  if (!url) {
+    wallpaperUrlInvalid.value = false;
+    wallpaperError.value = '';
+    await clearLocalWallpaper();
+    await updateSettings((d) => {
+      d.theme.wallpaper.source = 'none';
+      d.theme.wallpaper.url = '';
+      d.theme.wallpaper.enabled = false;
+    });
+    return;
+  }
+
+  let parsed: URL | null = null;
+  try {
+    if (!url.startsWith('bui-local:')) {
+      const candidate = new URL(url);
+      if (candidate.protocol === 'https:') {
+        parsed = candidate;
+      }
+    }
+  } catch {
+    parsed = null;
+  }
+
+  if (!parsed) {
+    wallpaperUrlInvalid.value = true;
+    wallpaperError.value = '请输入有效的 https:// 图片地址';
+    return;
+  }
+
+  wallpaperUrlInvalid.value = false;
+  wallpaperError.value = '';
+  wallpaperUrlDraft.value = parsed.href;
+  await clearLocalWallpaper();
+  await updateSettings((d) => {
+    d.theme.wallpaper.source = 'url';
+    d.theme.wallpaper.url = parsed.href;
+    d.theme.wallpaper.enabled = true;
   });
 }
 
@@ -170,7 +230,8 @@ function onLocalWallpaperFile(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
-  if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+  if (!/^image\/(?:png|jpe?g|webp|gif|avif)$/i.test(file.type) || file.size > 10 * 1024 * 1024) {
+    wallpaperError.value = '仅支持 PNG / JPG / WebP / GIF / AVIF 图片（不超过 10MB）';
     input.value = '';
     return;
   }
@@ -178,19 +239,27 @@ function onLocalWallpaperFile(e: Event) {
   reader.onload = () => {
     input.value = '';
     if (typeof reader.result !== 'string') return;
-    void saveLocalWallpaper(reader.result).then(() =>
-      updateSettings((d) => {
+    void saveLocalWallpaper(reader.result).then((ok) => {
+      if (!ok) {
+        wallpaperError.value = '图片数据格式无效，未能应用壁纸';
+        return;
+      }
+      wallpaperError.value = '';
+      wallpaperUrlInvalid.value = false;
+      return updateSettings((d) => {
         d.theme.wallpaper.enabled = true;
         d.theme.wallpaper.source = 'local';
         d.theme.wallpaper.url = 'bui-local:wallpaper';
-      }),
-    );
+      });
+    });
   };
   reader.readAsDataURL(file);
 }
 
 function removeWallpaper() {
   wallpaperUrlDraft.value = '';
+  wallpaperUrlInvalid.value = false;
+  wallpaperError.value = '';
   void clearLocalWallpaper().then(() =>
     updateSettings((d) => {
       d.theme.wallpaper.enabled = false;
@@ -202,14 +271,14 @@ function removeWallpaper() {
 
 function onWallpaperBlur(e: Event) {
   const val = Number((e.target as HTMLInputElement).value);
-  void updateSettings((d) => {
+  updateSettingsLive((d) => {
     d.theme.wallpaper.blurPx = val;
   });
 }
 
 function onWallpaperDim(e: Event) {
   const val = Number((e.target as HTMLInputElement).value);
-  void updateSettings((d) => {
+  updateSettingsLive((d) => {
     d.theme.wallpaper.dimOpacity = val;
   });
 }
@@ -345,9 +414,12 @@ function toggleVideoAutoWidescreen() {
                   settings.theme.customAccentHex === hex,
               }"
               :style="{ background: hex }"
-              :title="`${hex}（左键应用 / 右键删除）`"
+              :title="`${hex}（点击应用 / 右键或 Delete 删除）`"
+              :aria-label="`应用已保存主题色 ${hex}`"
               @click="applySavedColor(hex)"
               @contextmenu.prevent="removeSavedColor(hex)"
+              @keydown.delete.prevent="removeSavedColor(hex)"
+              @keydown.backspace.prevent="removeSavedColor(hex)"
             />
           </div>
         </div>
@@ -363,6 +435,9 @@ function toggleVideoAutoWidescreen() {
           </div>
           <button
             type="button"
+            role="switch"
+            aria-label="背景雾光跟随主题色"
+            :aria-checked="settings.theme.ambientFollowAccent"
             class="bui-toggle"
             :class="{ 'is-on': settings.theme.ambientFollowAccent }"
             @click="toggleAmbientFollow"
@@ -400,6 +475,9 @@ function toggleVideoAutoWidescreen() {
           <span>自定义壁纸</span>
           <button
             type="button"
+            role="switch"
+            aria-label="自定义壁纸"
+            :aria-checked="settings.theme.wallpaper.enabled"
             class="bui-toggle"
             :class="{ 'is-on': settings.theme.wallpaper.enabled }"
             @click="toggleWallpaperEnabled"
@@ -412,10 +490,14 @@ function toggleVideoAutoWidescreen() {
               v-model="wallpaperUrlDraft"
               type="text"
               class="bui-hex-input"
+              :class="{ 'is-invalid': wallpaperUrlInvalid }"
               placeholder="输入壁纸 https:// 图片地址"
               @change="commitWallpaperUrl"
             />
             <button type="button" class="bui-save-btn" @click="commitWallpaperUrl">应用</button>
+          </div>
+          <div v-if="wallpaperError" class="bui-row-sub" style="color: #ef4444">
+            {{ wallpaperError }}
           </div>
           <div class="bui-custom-row" style="justify-content: space-between">
             <label class="bui-chip" style="cursor: pointer">
@@ -423,7 +505,7 @@ function toggleVideoAutoWidescreen() {
               <span>上传本地图片</span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                 style="display: none"
                 @change="onLocalWallpaperFile"
               />
@@ -462,6 +544,9 @@ function toggleVideoAutoWidescreen() {
           <span>新标签页打开搜索与视频</span>
           <button
             type="button"
+            role="switch"
+            aria-label="新标签页打开搜索与视频"
+            :aria-checked="settings.navigation.openVideoInNewTab"
             class="bui-toggle"
             :class="{ 'is-on': settings.navigation.openVideoInNewTab }"
             @click="toggleNavFlag('openVideoInNewTab')"
@@ -471,6 +556,9 @@ function toggleVideoAutoWidescreen() {
           <span>向下滚动自动收起顶部胶囊</span>
           <button
             type="button"
+            role="switch"
+            aria-label="向下滚动自动收起顶部胶囊"
+            :aria-checked="settings.navigation.autoHideOnScroll"
             class="bui-toggle"
             :class="{ 'is-on': settings.navigation.autoHideOnScroll }"
             @click="toggleNavFlag('autoHideOnScroll')"
@@ -480,6 +568,9 @@ function toggleVideoAutoWidescreen() {
           <span>搜索下拉显示 B 站热搜词</span>
           <button
             type="button"
+            role="switch"
+            aria-label="搜索下拉显示 B 站热搜词"
+            :aria-checked="settings.navigation.showSearchHotwords"
             class="bui-toggle"
             :class="{ 'is-on': settings.navigation.showSearchHotwords }"
             @click="toggleNavFlag('showSearchHotwords')"
@@ -489,6 +580,9 @@ function toggleVideoAutoWidescreen() {
           <span>首页视频悬停自动预览播放</span>
           <button
             type="button"
+            role="switch"
+            aria-label="首页视频悬停自动预览播放"
+            :aria-checked="settings.features.homeHoverPreview"
             class="bui-toggle"
             :class="{ 'is-on': settings.features.homeHoverPreview }"
             @click="toggleHomeHoverPreview"
@@ -498,6 +592,9 @@ function toggleVideoAutoWidescreen() {
           <span>播放页默认自动宽屏</span>
           <button
             type="button"
+            role="switch"
+            aria-label="播放页默认自动宽屏"
+            :aria-checked="settings.features.videoAutoWidescreen"
             class="bui-toggle"
             :class="{ 'is-on': settings.features.videoAutoWidescreen }"
             @click="toggleVideoAutoWidescreen"
@@ -510,6 +607,9 @@ function toggleVideoAutoWidescreen() {
             <span>{{ label }}</span>
             <button
               type="button"
+              role="switch"
+              :aria-label="`开关 ${label}`"
+              :aria-checked="settings.pageToggles[pageId]"
               class="bui-toggle"
               :class="{ 'is-on': settings.pageToggles[pageId] }"
               @click="togglePage(pageId)"

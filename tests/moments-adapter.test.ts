@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildMomentsStyleCss,
+  hasMomentsVideoTab,
   MOMENTS_COMMENTS_SHADOW_ATTR,
   MOMENTS_STYLE_ELEMENT_ID,
   readActiveMomentsTabLabel,
@@ -169,5 +170,23 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-content__orig');
     expect(css).toContain('[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"]');
     expect(css).toContain('[data-bui-moments-ad="true"]');
+    expect(css).toContain('.bili-dyn-item :is(.bili-dyn-more__menu, .vui_popover-content)');
+  });
+
+  it('detects whether native .bili-dyn-list-tabs includes a 视频投稿 tab for single-UP sub-feed safety', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-list-tabs">
+        <div class="bili-dyn-list-tabs__item active">全部</div>
+      </div>
+    `;
+    expect(hasMomentsVideoTab(document)).toBe(false);
+
+    document.body.innerHTML = `
+      <div class="bili-dyn-list-tabs">
+        <div class="bili-dyn-list-tabs__item active">全部</div>
+        <div class="bili-dyn-list-tabs__item">视频投稿</div>
+      </div>
+    `;
+    expect(hasMomentsVideoTab(document)).toBe(true);
   });
 });

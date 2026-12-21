@@ -72,14 +72,15 @@ describe('6-Page Kill Switch & Strict Allowlist Audit', () => {
 });
 
 describe('120Hz Performance Budget Audit', () => {
-  it('enables content-visibility: auto on all native-reskin long-list card grids/streams', () => {
-    expect(buildSpaceStyleCss()).toContain('content-visibility: auto');
+  it('enables content-visibility: auto on safe lists and omits it on native cards with overflow dropdown menus', () => {
     expect(buildVideoStyleCss()).toContain('content-visibility: auto');
-    expect(buildMomentsStyleCss()).toContain('content-visibility: auto');
     expect(buildSearchStyleCss()).toContain('content-visibility: auto');
+    // Space & Moments native cards host overflow dropdown menus (⋮ / ...) that paint containment would clip
+    expect(buildSpaceStyleCss()).not.toContain('content-visibility: auto');
+    expect(buildMomentsStyleCss()).not.toContain('content-visibility: auto');
   });
 
-  it('drops backdrop-filter blur to 0px with opaque fallback when glassBlurLevel is off', () => {
+  it('drops backdrop-filter to none with opaque fallback when glassBlurLevel is off', () => {
     const lightOff = deriveThemePalette('#FB7299', 'light', {
       ambientFollowAccent: true,
       glassBlurLevel: 'off',
@@ -91,6 +92,8 @@ describe('120Hz Performance Budget Audit', () => {
 
     expect(lightOff.vars['--bui-glass-blur']).toBe('0px');
     expect(darkOff.vars['--bui-glass-blur']).toBe('0px');
+    expect(lightOff.vars['--bui-glass-filter']).toBe('none');
+    expect(darkOff.vars['--bui-glass-filter']).toBe('none');
     expect(lightOff.vars['--bui-glass-bg']).toContain('0.94');
     expect(darkOff.vars['--bui-glass-bg']).toContain('0.95');
   });

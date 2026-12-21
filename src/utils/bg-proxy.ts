@@ -113,29 +113,98 @@ export interface BgProxyOptions {
 
 const MAX_PROXY_CACHE_ENTRIES = 250;
 
+/**
+ * Fail-closed sender verification for background message proxy.
+ * Requires exact runtime ID match and either this extension's own pages or a Bilibili origin.
+ */
+export function isTrustedSender(
+  sender: { id?: string; url?: string } | undefined,
+  runtimeId?: string,
+): boolean {
+  if (!runtimeId || !sender || sender.id !== runtimeId || !sender.url) {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(sender.url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === 'chrome-extension:') {
+    return parsed.hostname === runtimeId;
+  }
+  if (parsed.protocol === 'moz-extension:') {
+    return Boolean(parsed.hostname);
+  }
+  if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    return parsed.hostname === 'bilibili.com' || parsed.hostname.endsWith('.bilibili.com');
+  }
+  return false;
+}
+
+interface NavApiData {
+  isLogin?: boolean;
+  mid?: number;
+  uname?: string;
+  face?: string;
+  level_info?: { current_level?: number };
+  money?: number;
+  wbi_img?: { img_url?: string; sub_url?: string };
+}
+
 export function createBgProxyHandler(options: BgProxyOptions = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => Date.now());
   const cache = new Map<string, CacheEntry>();
   let wbiKeysCache: { imgKey: string; subKey: string; expiresAt: number } | null = null;
+  let navCache: { data?: NavApiData; expiresAt: number } | null = null;
+  let inFlightNav: Promise<{ ok: true; data?: NavApiData } | { ok: false; error: string }> | null =
+    null;
+
+  async function fetchNavData(): Promise<
+    { ok: true; data?: NavApiData } | { ok: false; error: string }
+  > {
+    if (navCache && navCache.expiresAt > now()) {
+      return { ok: true, data: navCache.data };
+    }
+    if (inFlightNav) {
+      return inFlightNav;
+    }
+    inFlightNav = (async () => {
+      try {
+        const res = await fetchImpl('https://api.bilibili.com/x/web-interface/nav', {
+          credentials: 'include',
+        });
+        if (!res.ok) return { ok: false as const, error: `HTTP ${res.status}` };
+        const json = (await res.json()) as { code?: number; data?: NavApiData };
+        const data = json?.data;
+        const imgUrl = data?.wbi_img?.img_url ?? '';
+        const subUrl = data?.wbi_img?.sub_url ?? '';
+        if (imgUrl && subUrl) {
+          const keys = extractWbiKeys(imgUrl, subUrl);
+          wbiKeysCache = { ...keys, expiresAt: now() + 3_600_000 };
+        }
+        navCache = { data, expiresAt: now() + 120_000 };
+        return { ok: true as const, data };
+      } catch (err) {
+        return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+      }
+    })().finally(() => {
+      inFlightNav = null;
+    });
+    return inFlightNav;
+  }
 
   async function getWbiKeys(): Promise<{ imgKey: string; subKey: string } | null> {
     if (wbiKeysCache && wbiKeysCache.expiresAt > now()) {
       return { imgKey: wbiKeysCache.imgKey, subKey: wbiKeysCache.subKey };
     }
-    const res = await fetchImpl('https://api.bilibili.com/x/web-interface/nav', {
-      credentials: 'include',
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as {
-      data?: { wbi_img?: { img_url?: string; sub_url?: string } };
-    };
-    const imgUrl = json.data?.wbi_img?.img_url ?? '';
-    const subUrl = json.data?.wbi_img?.sub_url ?? '';
-    if (!imgUrl || !subUrl) return null;
-    const keys = extractWbiKeys(imgUrl, subUrl);
-    wbiKeysCache = { ...keys, expiresAt: now() + 3_600_000 };
-    return keys;
+    const navRes = await fetchNavData();
+    if (!navRes.ok) return null;
+    if (wbiKeysCache && wbiKeysCache.expiresAt > now()) {
+      return { imgKey: wbiKeysCache.imgKey, subKey: wbiKeysCache.subKey };
+    }
+    return null;
   }
 
   async function cached(
@@ -145,12 +214,17 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
   ): Promise<BgProxyResponse> {
     const hit = cache.get(key);
     if (hit && hit.expiresAt > now()) {
+      // Refresh LRU recency on hit
+      cache.delete(key);
+      cache.set(key, hit);
       return hit.value;
     }
     try {
       const value = await loader();
       if (value.ok) {
-        if (cache.size >= MAX_PROXY_CACHE_ENTRIES) {
+        if (cache.has(key)) {
+          cache.delete(key);
+        } else if (cache.size >= MAX_PROXY_CACHE_ENTRIES) {
           const current = now();
           for (const [k, entry] of cache.entries()) {
             if (entry.expiresAt <= current) cache.delete(k);
@@ -268,22 +342,9 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
 
       case 'bui:nav-profile':
         return cached('nav-profile', 120_000, async () => {
-          const res = await fetchImpl('https://api.bilibili.com/x/web-interface/nav', {
-            credentials: 'include',
-          });
-          if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-          const json = (await res.json()) as {
-            code: number;
-            data?: {
-              isLogin?: boolean;
-              mid?: number;
-              uname?: string;
-              face?: string;
-              level_info?: { current_level?: number };
-              money?: number;
-            };
-          };
-          const d = json.data;
+          const navRes = await fetchNavData();
+          if (!navRes.ok) return { ok: false, error: navRes.error };
+          const d = navRes.data;
           if (!d || !d.isLogin) {
             return {
               ok: true,
@@ -441,8 +502,9 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         const bvid = (req.bvid ?? '').trim();
         if (!bvid) return { ok: false, error: 'Missing bvid' };
 
-        return cached(`preview:${bvid}`, 1_800_000, async () => {
-          let cid = typeof req.cid === 'number' && req.cid > 0 ? req.cid : 0;
+        const cidPart = typeof req.cid === 'number' && req.cid > 0 ? req.cid : 0;
+        return cached(`preview:${bvid}:${cidPart}`, 1_800_000, async () => {
+          let cid = cidPart;
           if (!cid) {
             const plRes = await fetchImpl(
               `https://api.bilibili.com/x/player/pagelist?bvid=${encodeURIComponent(bvid)}`,
@@ -618,16 +680,10 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
 
       case 'bui:library-fav-folders': {
         try {
-          const navRes = await fetchImpl('https://api.bilibili.com/x/web-interface/nav', {
-            credentials: 'include',
-          });
-          if (!navRes.ok) return { ok: false, error: `HTTP ${navRes.status}` };
-          const navJson = (await navRes.json()) as {
-            code: number;
-            data?: { isLogin?: boolean; mid?: number };
-          };
-          const mid = navJson.data?.mid ?? 0;
-          if (!navJson.data?.isLogin || !mid) {
+          const navRes = await fetchNavData();
+          if (!navRes.ok) return { ok: false, error: navRes.error };
+          const mid = navRes.data?.mid ?? 0;
+          if (!navRes.data?.isLogin || !mid) {
             return { ok: true, data: { folders: [], requiresLogin: true } };
           }
           const res = await fetchImpl(

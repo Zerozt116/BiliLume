@@ -69,8 +69,8 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--bui-glass-bg);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   pointer-events: none;
@@ -155,8 +155,8 @@
   gap: 8px;
   border-radius: 999px;
   background: var(--bui-glass-bg);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -220,8 +220,8 @@
   top: calc(100% + 10px);
   border-radius: 16px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   padding: 12px;
@@ -523,8 +523,8 @@
   z-index: 2147483002;
   border-radius: 20px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);
@@ -806,5 +806,14 @@
   }
   .bui-search-wrap {
     min-width: 140px;
+  }
+}
+
+@media (max-width: 680px) {
+  .bui-topbar {
+    gap: 8px;
+  }
+  .bui-icon-btn > span:not(.bui-badge) {
+    display: none;
   }
 }

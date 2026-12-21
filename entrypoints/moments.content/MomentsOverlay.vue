@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
   buildMomentsStyleCss,
+  hasMomentsVideoTab,
   MOMENTS_STYLE_ELEMENT_ID,
   removeMomentsCommentsShadowStyles,
   tagMomentsDomStructure,
@@ -69,7 +70,7 @@ watch(
   () => props.nativeTabLabel,
   (label) => {
     if (!label || !videoOnly.value) return;
-    if (label !== '视频投稿') {
+    if (label !== '视频投稿' && hasMomentsVideoTab(document)) {
       videoOnly.value = false;
       document.documentElement.removeAttribute('data-bui-moments-video-only');
     }

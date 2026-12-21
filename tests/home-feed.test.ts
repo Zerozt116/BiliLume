@@ -325,13 +325,50 @@ describe('HomeApp floating refresh button on scroll', () => {
 
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     expect(sendMessageMock.mock.calls.length).toBe(prevCalls + 1);
-    expect(sendMessageMock).toHaveBeenLastCalledWith({
+    expect(sendMessageMock.mock.calls.at(-1)?.[0]).toEqual({
       type: 'bui:home-feed',
       tab: 'recommend',
       page: 1,
       offset: '',
     });
 
+    // Enter Native Peek -> hides floating refresh; exiting Native Peek while scrolled down restores it immediately
+    const peekBtn = wrapper.findAll('button.bui-tab-btn').find((b) => b.text().includes('原版视图'));
+    expect(peekBtn).toBeDefined();
+    await peekBtn!.trigger('click');
+    await nextTick();
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+
+    const returnBtn = wrapper.find('.bui-native-return-btn');
+    expect(returnBtn.exists()).toBe(true);
+    await returnBtn.trigger('click');
+    await nextTick();
+    await nextTick();
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
+    expect(wrapper.find('.bui-floating-refresh-btn').classes()).toContain('is-visible');
+
     wrapper.unmount();
+  });
+
+  it('scopes floating refresh disabled opacity to .is-visible so loading at top never ghosts the button', async () => {
+    const fsMod = 'node:fs';
+    const pathMod = 'node:path';
+    const urlMod = 'node:url';
+    const fs = (await import(/* @vite-ignore */ fsMod)) as {
+      readFileSync(p: string, enc: 'utf8'): string;
+    };
+    const path = (await import(/* @vite-ignore */ pathMod)) as {
+      resolve(...parts: string[]): string;
+      dirname(p: string): string;
+    };
+    const { fileURLToPath } = (await import(/* @vite-ignore */ urlMod)) as {
+      fileURLToPath(url: string): string;
+    };
+    const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const homeCss = fs.readFileSync(path.resolve(rootDir, 'entrypoints/home.content/style.css'), 'utf8');
+
+    expect(homeCss).toContain('.bui-floating-refresh-btn.is-visible:disabled');
+    expect(homeCss).not.toMatch(/\.bui-floating-refresh-btn:disabled\s*\{/);
+    expect(homeCss).toContain('visibility: hidden;');
   });
 });

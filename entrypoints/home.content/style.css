@@ -43,8 +43,8 @@
   padding: 4px;
   border-radius: 999px;
   background: var(--bui-glass-bg);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
 }
@@ -114,8 +114,8 @@
   border-radius: 18px;
   padding: 16px 18px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   display: grid;
@@ -272,8 +272,8 @@
   border-radius: 16px;
   padding: 8px;
   background: var(--bui-glass-bg);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   display: flex;
@@ -567,8 +567,8 @@
   max-width: 440px;
   text-align: center;
   background: var(--bui-glass-bg);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   display: flex;
   flex-direction: column;
@@ -588,14 +588,16 @@
   bottom: 24px;
   transform: translateX(-50%);
   z-index: 2147483003;
+  max-width: calc(100vw - 32px);
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);
@@ -629,8 +631,8 @@
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-accent-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);
@@ -657,16 +659,18 @@
   justify-content: center;
   border-radius: 14px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: blur(var(--bui-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bui-glass-blur));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-accent-border);
   box-shadow: var(--bui-glass-shadow), 0 6px 20px rgba(15, 23, 42, 0.12);
   color: var(--bui-text-1);
   cursor: pointer;
+  visibility: hidden;
   opacity: 0;
   transform: translateY(14px) scale(0.95);
   pointer-events: none;
   transition:
+    visibility 0.2s ease,
     opacity 0.2s ease,
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.15s ease,
@@ -676,6 +680,7 @@
 }
 
 .bui-floating-refresh-btn.is-visible {
+  visibility: visible;
   opacity: 1;
   transform: translateY(0) scale(1);
   pointer-events: auto;
@@ -701,7 +706,7 @@
   color: var(--bui-accent-fg);
 }
 
-.bui-floating-refresh-btn:disabled {
+.bui-floating-refresh-btn.is-visible:disabled {
   opacity: 0.72;
   cursor: wait;
 }

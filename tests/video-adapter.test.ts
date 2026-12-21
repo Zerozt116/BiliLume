@@ -200,5 +200,24 @@ describe('buildVideoStyleCss', () => {
     expect(css).toContain('[data-bui-video-clutter="true"]');
     expect(css).toContain('.collection-m-exp');
     expect(css).toContain('.coin-operated-m-exp');
+    expect(css).toContain(':is(#v_desc, .video-desc-container) :is(#v_desc, .video-desc-container)');
+    expect(css).toContain(':is(#v_tag, .video-tag-container) :is(#v_tag, .video-tag-container)');
+    expect(css).toContain(
+      ':is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1) :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1)',
+    );
+  });
+
+  it('preserves data-bui-native-peek owned by Homepage or Library when untagVideoDomStructure runs', () => {
+    document.documentElement.dataset.buiHomeNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+
+    untagVideoDomStructure(document);
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+
+    // Only removes data-bui-native-peek when video itself owned native peek
+    document.documentElement.removeAttribute('data-bui-home-native');
+    document.documentElement.dataset.buiVideoNative = 'true';
+    untagVideoDomStructure(document);
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
   });
 });

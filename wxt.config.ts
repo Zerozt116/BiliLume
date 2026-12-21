@@ -28,5 +28,11 @@ export default defineConfig({
     },
     permissions: ['storage', 'unlimitedStorage'],
     host_permissions: ['*://*.bilibili.com/*'],
+    browser_specific_settings: {
+      gecko: {
+        id: 'bililume@zerozt116.github.io',
+        strict_min_version: '115.0',
+      },
+    },
   },
 });
