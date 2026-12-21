@@ -16,7 +16,9 @@ const localWallpaperRef = ref<string>('');
 const initializedRef = ref(false);
 
 let boundOnChangedTarget: unknown = null;
+let flushListenersBound = false;
 let inFlightInit: Promise<void> | null = null;
+let settingsMutationSeq = 0;
 let pendingSettingsWrites = 0;
 let pendingWallpaperWrites = 0;
 let livePersistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -41,12 +43,13 @@ async function loadInitialState(): Promise<void> {
     return inFlightInit;
   }
   inFlightInit = (async () => {
+    const seqAtStart = settingsMutationSeq;
     try {
       const result = await browser.storage.local.get([
         SETTINGS_STORAGE_KEY,
         WALLPAPER_DATA_STORAGE_KEY,
       ]);
-      if (pendingSettingsWrites === 0 && livePersistTimer === null) {
+      if (settingsMutationSeq === seqAtStart && pendingSettingsWrites === 0 && livePersistTimer === null) {
         settingsRef.value = mergeSettings(result[SETTINGS_STORAGE_KEY]);
       }
       if (pendingWallpaperWrites === 0) {
@@ -54,7 +57,7 @@ async function loadInitialState(): Promise<void> {
         localWallpaperRef.value = isValidWallpaperDataUrl(rawWp) ? rawWp : '';
       }
     } catch {
-      if (pendingSettingsWrites === 0 && livePersistTimer === null) {
+      if (settingsMutationSeq === seqAtStart && pendingSettingsWrites === 0 && livePersistTimer === null) {
         settingsRef.value = mergeSettings(DEFAULT_SETTINGS);
       }
     } finally {
@@ -88,6 +91,7 @@ function clonePlainSettings(source: BiliUiSettings): BiliUiSettings {
 
 export async function saveSettings(next: BiliUiSettings): Promise<void> {
   cancelLivePersistTimer();
+  settingsMutationSeq++;
   const sanitized = mergeSettings(toRaw(next));
   settingsRef.value = sanitized;
   pendingSettingsWrites++;
@@ -101,7 +105,11 @@ export async function saveSettings(next: BiliUiSettings): Promise<void> {
 export async function updateSettings(
   mutator: (draft: BiliUiSettings) => void,
 ): Promise<BiliUiSettings> {
+  if (!initializedRef.value && settingsMutationSeq === 0 && livePersistTimer === null) {
+    await loadInitialState();
+  }
   cancelLivePersistTimer();
+  settingsMutationSeq++;
   const draft = clonePlainSettings(settingsRef.value);
   mutator(draft);
   const sanitized = mergeSettings(toRaw(draft));
@@ -123,6 +131,7 @@ export function updateSettingsLive(
   mutator: (draft: BiliUiSettings) => void,
   delayMs = 80,
 ): BiliUiSettings {
+  settingsMutationSeq++;
   const draft = clonePlainSettings(settingsRef.value);
   mutator(draft);
   const sanitized = mergeSettings(toRaw(draft));
@@ -131,6 +140,7 @@ export function updateSettingsLive(
   cancelLivePersistTimer();
   livePersistTimer = setTimeout(() => {
     livePersistTimer = null;
+    if (typeof browser === 'undefined' || !browser.storage?.local) return;
     const latest = clonePlainSettings(settingsRef.value);
     pendingSettingsWrites++;
     void Promise.resolve(browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: latest }))
@@ -143,6 +153,24 @@ export function updateSettingsLive(
   }, delayMs);
 
   return sanitized;
+}
+
+/**
+ * Immediately flushes any pending coalesced live-drag write (e.g. on @change or popup pagehide).
+ */
+export async function flushLiveSettings(): Promise<void> {
+  if (livePersistTimer === null) return;
+  cancelLivePersistTimer();
+  if (typeof browser === 'undefined' || !browser.storage?.local) return;
+  const latest = clonePlainSettings(settingsRef.value);
+  pendingSettingsWrites++;
+  try {
+    await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: latest });
+  } catch {
+    // ignore transient storage errors during page teardown
+  } finally {
+    pendingSettingsWrites = Math.max(0, pendingSettingsWrites - 1);
+  }
 }
 
 export async function saveLocalWallpaper(dataUrl: string): Promise<boolean> {
@@ -171,6 +199,19 @@ export function useSettingsStore() {
   if (!initializedRef.value) {
     void loadInitialState();
   }
+  if (!flushListenersBound && typeof window !== 'undefined') {
+    flushListenersBound = true;
+    window.addEventListener('pagehide', () => {
+      void flushLiveSettings();
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          void flushLiveSettings();
+        }
+      });
+    }
+  }
   return {
     settings: settingsRef,
     localWallpaperDataUrl: localWallpaperRef,
@@ -179,6 +220,7 @@ export function useSettingsStore() {
     saveSettings,
     updateSettings,
     updateSettingsLive,
+    flushLiveSettings,
     saveLocalWallpaper,
     clearLocalWallpaper,
   };

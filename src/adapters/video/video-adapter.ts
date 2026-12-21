@@ -579,5 +579,10 @@ ${S} .coin-operated-m-exp *,
 ${S} .bili-dialog-m .box * {
   border-color: var(--bui-divider);
 }
+
+${S} :is(#viewbox_report, .video-info-container, #arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1, #v_upinfo, .up-panel-container, .video-pod, .recommend-list-v1) :is(.vui_popover-content, .van-popover, .van-popper, .video-share-popover) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 `.trim();
 }

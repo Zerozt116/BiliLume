@@ -36,6 +36,8 @@ export default defineContentScript({
     let hoveredCard: HTMLElement | null = null;
     let activeVideoEl: HTMLVideoElement | null = null;
     let activeBarEl: HTMLDivElement | null = null;
+    let patchedAnchorEl: HTMLElement | null = null;
+    let patchedAnchorPrevPosition = '';
     let previewSessionId = 0;
     let runtimeConnected = false;
     let mounted = false;
@@ -60,6 +62,11 @@ export default defineContentScript({
       if (activeBarEl) {
         activeBarEl.remove();
         activeBarEl = null;
+      }
+      if (patchedAnchorEl) {
+        patchedAnchorEl.style.position = patchedAnchorPrevPosition;
+        patchedAnchorEl = null;
+        patchedAnchorPrevPosition = '';
       }
       hoveredCard = null;
     }
@@ -88,7 +95,7 @@ export default defineContentScript({
 
       const coverBox =
         card.querySelector<HTMLElement>(
-          '.bili-video-card__cover, .bili-video-card__image, a.cover',
+          '.bili-video-card__image--wrap, .bili-video-card__cover, .bili-video-card__image, a.cover',
         ) ?? anchor;
       if (!coverBox) return;
       if (coverBox.querySelector('video:not(.bui-space-preview-video)')) return;
@@ -142,6 +149,11 @@ export default defineContentScript({
         }
       });
 
+      if (coverBox === anchor && !anchor.style.position) {
+        patchedAnchorEl = anchor;
+        patchedAnchorPrevPosition = anchor.style.position;
+        anchor.style.position = 'relative';
+      }
       coverBox.appendChild(video);
       coverBox.appendChild(bar);
       activeVideoEl = video;

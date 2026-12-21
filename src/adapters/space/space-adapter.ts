@@ -1224,6 +1224,11 @@ ${S} .relation-modal * {
   border-color: var(--bui-divider);
 }
 
+${S} :is([data-bui-space-hero="true"], [data-bui-space-navbar="true"], [data-bui-space-grid="true"] :is(.bili-video-card, .small-item)) .vui_popover-content {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* Hover inline preview overlay injected on Space video cards */
 .bui-space-preview-video {
   position: absolute !important;

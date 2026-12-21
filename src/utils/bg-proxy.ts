@@ -24,16 +24,16 @@ import { extractWbiKeys, signWbiParams } from './wbi';
 export type BgProxyRequest =
   | { type: 'bui:search-suggest'; term: string }
   | { type: 'bui:search-hotwords' }
-  | { type: 'bui:unread-count' }
-  | { type: 'bui:watchlater-preview' }
-  | { type: 'bui:nav-profile' }
+  | { type: 'bui:unread-count'; authUid?: string }
+  | { type: 'bui:watchlater-preview'; authUid?: string }
+  | { type: 'bui:nav-profile'; authUid?: string }
   | { type: 'bui:home-feed'; tab: HomeTabId; page?: number; offset?: string }
   | { type: 'bui:watchlater-toggle'; bvid: string; add: boolean; csrf: string }
   | { type: 'bui:video-preview'; bvid: string; cid?: number }
   | { type: 'bui:video-pubdate'; bvid: string }
   | { type: 'bui:library-history'; cursor?: HistoryCursor; keyword?: string; page?: number }
   | { type: 'bui:library-history-delete'; kid: string; csrf: string }
-  | { type: 'bui:library-fav-folders' }
+  | { type: 'bui:library-fav-folders'; authUid?: string }
   | { type: 'bui:library-fav-items'; mediaId: number; page?: number; keyword?: string }
   | {
       type: 'bui:library-fav-remove';
@@ -160,6 +160,18 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
   let navCache: { data?: NavApiData; expiresAt: number } | null = null;
   let inFlightNav: Promise<{ ok: true; data?: NavApiData } | { ok: false; error: string }> | null =
     null;
+  let lastAuthUid: string | undefined;
+
+  function syncAuthSession(authUid?: string): void {
+    if (authUid === undefined) return;
+    if (lastAuthUid !== undefined && lastAuthUid !== authUid) {
+      navCache = null;
+      cache.delete('nav-profile');
+      cache.delete('unread');
+      cache.delete('watchlater');
+    }
+    lastAuthUid = authUid;
+  }
 
   async function fetchNavData(): Promise<
     { ok: true; data?: NavApiData } | { ok: false; error: string }
@@ -176,7 +188,10 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           credentials: 'include',
         });
         if (!res.ok) return { ok: false as const, error: `HTTP ${res.status}` };
-        const json = (await res.json()) as { code?: number; data?: NavApiData };
+        const json = (await res.json()) as { code?: number; message?: string; data?: NavApiData };
+        if (json?.code !== undefined && json.code !== 0 && json.code !== -101) {
+          return { ok: false as const, error: json.message || `API code ${json.code}` };
+        }
         const data = json?.data;
         const imgUrl = data?.wbi_img?.img_url ?? '';
         const subUrl = data?.wbi_img?.sub_url ?? '';
@@ -283,6 +298,7 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         });
 
       case 'bui:unread-count':
+        syncAuthSession(req.authUid);
         return cached('unread', 60_000, async () => {
           const res = await fetchImpl('https://api.bilibili.com/x/msgfeed/unread', {
             credentials: 'include',
@@ -306,6 +322,7 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         });
 
       case 'bui:watchlater-preview':
+        syncAuthSession(req.authUid);
         return cached('watchlater', 30_000, async () => {
           const res = await fetchImpl('https://api.bilibili.com/x/v2/history/toview/web', {
             credentials: 'include',
@@ -341,6 +358,7 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         });
 
       case 'bui:nav-profile':
+        syncAuthSession(req.authUid);
         return cached('nav-profile', 120_000, async () => {
           const navRes = await fetchNavData();
           if (!navRes.ok) return { ok: false, error: navRes.error };
@@ -679,6 +697,7 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
       }
 
       case 'bui:library-fav-folders': {
+        syncAuthSession(req.authUid);
         try {
           const navRes = await fetchNavData();
           if (!navRes.ok) return { ok: false, error: navRes.error };

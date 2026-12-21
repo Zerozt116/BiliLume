@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { readBiliCsrf } from '../../../src/adapters/library/library';
+import { readBiliCsrf, readBiliMid } from '../../../src/adapters/library/library';
 import type { PageId } from '../../../src/adapters/registry';
 import { extractSearchKeywordFromUrl } from '../../../src/adapters/search/search-adapter';
 import BuiIcon from '../../../src/components/BuiIcon.vue';
@@ -154,7 +154,10 @@ function openHover(panel: 'watchlater' | 'messages' | 'profile') {
   activeHover.value = panel;
   if (enteringWatchLater && !watchLaterFetching) {
     watchLaterFetching = true;
-    void proxyCall<WatchLaterPreviewData>({ type: 'bui:watchlater-preview' })
+    void proxyCall<WatchLaterPreviewData>({
+      type: 'bui:watchlater-preview',
+      authUid: readBiliMid(),
+    })
       .then((data) => {
         if (data) watchLater.value = data;
       })
@@ -169,6 +172,19 @@ function scheduleCloseHover() {
   hoverCloseTimer = window.setTimeout(() => {
     activeHover.value = null;
   }, 160);
+}
+
+function onHoverFocusOut(e: FocusEvent) {
+  const el = e.currentTarget as HTMLElement | null;
+  if (el) {
+    if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
+    try {
+      if (el.matches(':hover')) return;
+    } catch {
+      // ignore if :hover selector is unsupported in synthetic test DOM
+    }
+  }
+  scheduleCloseHover();
 }
 
 async function removeWatchLaterItem(bvid: string) {
@@ -204,10 +220,13 @@ function onSearchBlur() {
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {
-  if (props.hidden) return;
-  if (e.key === 'Escape' && searchFocused.value) {
-    searchFocused.value = false;
-    searchInputRef.value?.blur();
+  if (props.hidden || props.drawerOpen) return;
+  if (e.key === 'Escape' && (searchFocused.value || activeHover.value !== null)) {
+    activeHover.value = null;
+    if (searchFocused.value) {
+      searchFocused.value = false;
+      searchInputRef.value?.blur();
+    }
     return;
   }
 
@@ -241,9 +260,9 @@ function handleScroll() {
 }
 
 watch(
-  () => props.hidden,
-  (isHidden) => {
-    if (isHidden) {
+  [() => props.hidden, () => props.drawerOpen],
+  ([isHidden, isDrawerOpen]) => {
+    if (isHidden || isDrawerOpen) {
       activeHover.value = null;
       searchFocused.value = false;
     }
@@ -264,10 +283,11 @@ watch(
 
 onMounted(() => {
   void loadSearchHistory();
-  void proxyCall<UnreadCountData>({ type: 'bui:unread-count' }).then((data) => {
+  const authUid = readBiliMid();
+  void proxyCall<UnreadCountData>({ type: 'bui:unread-count', authUid }).then((data) => {
     if (data) unread.value = data;
   });
-  void proxyCall<NavProfileData>({ type: 'bui:nav-profile' }).then((data) => {
+  void proxyCall<NavProfileData>({ type: 'bui:nav-profile', authUid }).then((data) => {
     if (data) profile.value = data;
   });
 
@@ -410,7 +430,7 @@ onBeforeUnmount(() => {
           @mouseenter="openHover('watchlater')"
           @mouseleave="scheduleCloseHover"
           @focusin="openHover('watchlater')"
-          @focusout="scheduleCloseHover"
+          @focusout="onHoverFocusOut"
         >
           <a class="bui-icon-btn" href="https://www.bilibili.com/watchlater/#/list">
             <BuiIcon name="clock" :size="15" />
@@ -459,6 +479,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="bui-wl-remove-btn"
                 title="移出稍后再看"
+                @mousedown.prevent
                 @click.prevent.stop="removeWatchLaterItem(item.bvid)"
               >
                 <BuiIcon name="trash" :size="13" />
@@ -473,7 +494,7 @@ onBeforeUnmount(() => {
           @mouseenter="openHover('messages')"
           @mouseleave="scheduleCloseHover"
           @focusin="openHover('messages')"
-          @focusout="scheduleCloseHover"
+          @focusout="onHoverFocusOut"
         >
           <a
             class="bui-icon-btn"
@@ -550,7 +571,7 @@ onBeforeUnmount(() => {
           @mouseenter="openHover('profile')"
           @mouseleave="scheduleCloseHover"
           @focusin="openHover('profile')"
-          @focusout="scheduleCloseHover"
+          @focusout="onHoverFocusOut"
         >
           <a
             class="bui-avatar-btn"

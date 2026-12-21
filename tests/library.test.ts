@@ -9,6 +9,7 @@ import {
   normalizeHistorySearchData,
   normalizeWatchLaterList,
   readBiliCsrf,
+  readBiliMid,
   resolveInitialLibraryTab,
 } from '../src/adapters/library/library';
 import { createPreviewDataCache } from '../src/utils/preview-cache';
@@ -41,9 +42,11 @@ describe('computeWatchProgress & readBiliCsrf', () => {
     expect(computeWatchProgress(0, 300)).toEqual({ pct: 0, label: '' });
   });
 
-  it('extracts bili_jct CSRF token from cookie string', () => {
+  it('extracts bili_jct CSRF token and DedeUserID mid from cookie string', () => {
     expect(readBiliCsrf('SESSDATA=abc; bili_jct=csrf_12345; DedeUserID=99')).toBe('csrf_12345');
     expect(readBiliCsrf('SESSDATA=abc')).toBe('');
+    expect(readBiliMid('SESSDATA=abc; bili_jct=csrf_12345; DedeUserID=9527')).toBe('9527');
+    expect(readBiliMid('SESSDATA=abc')).toBe('');
   });
 });
 

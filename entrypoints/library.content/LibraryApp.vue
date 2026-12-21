@@ -4,6 +4,7 @@ import {
   filterLibraryCardsByKeyword,
   groupHistoryCardsByTime,
   readBiliCsrf,
+  readBiliMid,
   resolveInitialLibraryTab,
   type FavoriteFolder,
   type HistoryCursor,
@@ -119,6 +120,7 @@ let libRequestSeq = 0;
 async function loadHistory(mode: 'reset' | 'append') {
   if (mode === 'reset') {
     loading.value = true;
+    loadingMore.value = false;
     errorMessage.value = '';
     requiresLogin.value = false;
     historyCursor.value = undefined;
@@ -170,6 +172,7 @@ async function loadFavoriteItems(mode: 'reset' | 'append') {
   if (!activeFolderId.value) return;
   if (mode === 'reset') {
     loading.value = true;
+    loadingMore.value = false;
     errorMessage.value = '';
     requiresLogin.value = false;
     currentPage.value = 1;
@@ -216,12 +219,14 @@ async function loadFavoriteItems(mode: 'reset' | 'append') {
 
 async function loadFavoritesInit() {
   loading.value = true;
+  loadingMore.value = false;
   errorMessage.value = '';
   requiresLogin.value = false;
 
   const seq = ++libRequestSeq;
   const folderRes = await sendProxy<LibraryFavFoldersPayload>({
     type: 'bui:library-fav-folders',
+    authUid: readBiliMid(),
   });
   if (seq !== libRequestSeq) return;
   if (!folderRes.ok) {
@@ -253,6 +258,7 @@ async function loadFavoritesInit() {
 
 async function loadWatchLater() {
   loading.value = true;
+  loadingMore.value = false;
   errorMessage.value = '';
   requiresLogin.value = false;
   hasMore.value = false;
@@ -472,6 +478,8 @@ watch(
     ensureLibraryHostHideStyle(active);
     if (!active) {
       libRequestSeq++;
+      loading.value = false;
+      loadingMore.value = false;
       clearSearchDebounce();
       nativePeek.value = false;
       activePreviewBvid.value = '';

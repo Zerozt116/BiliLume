@@ -5,6 +5,7 @@ import BuiIcon from '../../../src/components/BuiIcon.vue';
 import BuiLogo from '../../../src/components/BuiLogo.vue';
 import {
   clearLocalWallpaper,
+  flushLiveSettings,
   saveLocalWallpaper,
   updateSettings,
   updateSettingsLive,
@@ -40,6 +41,7 @@ const wallpaperError = ref('');
 function onDrawerKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && props.open) {
     e.preventDefault();
+    e.stopPropagation();
     emit('close');
   }
 }
@@ -385,6 +387,7 @@ function toggleVideoAutoWidescreen() {
               :value="settings.theme.customAccentHex"
               title="选择自定义主题色"
               @input="onNativeColorInput"
+              @change="flushLiveSettings"
             />
             <input
               v-model="hexDraft"
@@ -493,6 +496,7 @@ function toggleVideoAutoWidescreen() {
               :class="{ 'is-invalid': wallpaperUrlInvalid }"
               placeholder="输入壁纸 https:// 图片地址"
               @change="commitWallpaperUrl"
+              @keydown.enter.prevent="commitWallpaperUrl"
             />
             <button type="button" class="bui-save-btn" @click="commitWallpaperUrl">应用</button>
           </div>
@@ -521,6 +525,7 @@ function toggleVideoAutoWidescreen() {
               step="1"
               :value="settings.theme.wallpaper.blurPx"
               @input="onWallpaperBlur"
+              @change="flushLiveSettings"
             />
           </label>
           <label class="bui-slider-row">
@@ -532,6 +537,7 @@ function toggleVideoAutoWidescreen() {
               step="0.05"
               :value="settings.theme.wallpaper.dimOpacity"
               @input="onWallpaperDim"
+              @change="flushLiveSettings"
             />
           </label>
         </div>

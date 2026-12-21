@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import PopupApp from '../entrypoints/popup/App.vue';
 import ThemeDrawer from '../entrypoints/shell.content/components/ThemeDrawer.vue';
 import {
+  flushLiveSettings,
   isValidWallpaperDataUrl,
   saveLocalWallpaper,
   SETTINGS_STORAGE_KEY,
@@ -225,6 +226,14 @@ describe('useSettingsStore & updateSettings', () => {
 
     await vi.advanceTimersByTimeAsync(90);
     expect(setMock).toHaveBeenCalledTimes(1);
+
+    // flushLiveSettings immediately persists pending drag edits before 80ms elapses (e.g. popup close)
+    updateSettingsLive((d) => {
+      d.theme.customAccentHex = '#8B5CF6';
+    }, 80);
+    expect(setMock).toHaveBeenCalledTimes(1);
+    await flushLiveSettings();
+    expect(setMock).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
 
     // saveLocalWallpaper rejects unsupported MIME types with false

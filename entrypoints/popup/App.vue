@@ -3,7 +3,12 @@ import { computed, ref, watch } from 'vue';
 import { PAGE_LABELS, type PageId } from '../../src/adapters/registry';
 import BuiIcon from '../../src/components/BuiIcon.vue';
 import BuiLogo from '../../src/components/BuiLogo.vue';
-import { updateSettings, updateSettingsLive, useSettingsStore } from '../../src/stores/settings';
+import {
+  flushLiveSettings,
+  updateSettings,
+  updateSettingsLive,
+  useSettingsStore,
+} from '../../src/stores/settings';
 import { normalizeHex, type PresetId, type ThemeMode } from '../../src/stores/settings-schema';
 import { PRESET_THEMES } from '../../src/theme/presets';
 import { deriveThemePalette, resolveColorMode, resolveSeedHex } from '../../src/theme/tokens';
@@ -156,6 +161,7 @@ function togglePage(id: PageId) {
           }"
           :style="{ background: p.hex }"
           :title="p.name"
+          :aria-label="p.name"
           @click="selectPreset(p.id)"
         />
       </div>
@@ -167,6 +173,7 @@ function togglePage(id: PageId) {
           :value="settings.theme.customAccentHex"
           title="自定义主题色"
           @input="onColorInput"
+          @change="flushLiveSettings"
         />
         <input
           v-model="hexDraft"

@@ -371,4 +371,126 @@ describe('HomeApp floating refresh button on scroll', () => {
     expect(homeCss).not.toMatch(/\.bui-floating-refresh-btn:disabled\s*\{/);
     expect(homeCss).toContain('visibility: hidden;');
   });
+
+  it('resets loadingMore cleanly when a reset refresh interrupts an in-flight append request', async () => {
+    let resolveAppend!: (v: unknown) => void;
+    let callIdx = 0;
+    const sendMessageMock = vi.fn((req: { page?: number }) => {
+      callIdx++;
+      if (callIdx === 1) {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            hasMore: true,
+            cards: [
+              {
+                id: 'BV1INIT',
+                bvid: 'BV1INIT',
+                cid: 1,
+                title: 'Init Video',
+                cover: '',
+                durationSec: 120,
+                durationText: '02:00',
+                views: 1000,
+                danmaku: 10,
+                authorName: 'UP',
+                authorMid: 1,
+                authorFace: '',
+                pubdate: 1700000000,
+                href: 'https://www.bilibili.com/video/BV1INIT',
+                kind: 'video',
+              },
+            ],
+          },
+        });
+      }
+      if (callIdx === 2 && req.page === 2) {
+        return new Promise((resolve) => {
+          resolveAppend = resolve;
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        data: {
+          hasMore: true,
+          cards: [
+            {
+              id: `BV1P${callIdx}`,
+              bvid: `BV1P${callIdx}`,
+              cid: callIdx,
+              title: `Video ${callIdx}`,
+              cover: '',
+              durationSec: 120,
+              durationText: '02:00',
+              views: 2000,
+              danmaku: 20,
+              authorName: 'UP',
+              authorMid: 1,
+              authorFace: '',
+              pubdate: 1700000000,
+              href: `https://www.bilibili.com/video/BV1P${callIdx}`,
+              kind: 'video',
+            },
+          ],
+        },
+      });
+    });
+
+    vi.stubGlobal('browser', {
+      runtime: { sendMessage: sendMessageMock },
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({}),
+          set: vi.fn().mockResolvedValue(undefined),
+          remove: vi.fn().mockResolvedValue(undefined),
+        },
+        onChanged: { addListener: vi.fn() },
+      },
+    });
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('scrollTo', vi.fn());
+
+    const wrapper = mount(HomeApp, {
+      props: {
+        currentUrl: 'https://www.bilibili.com/',
+        systemPrefersDark: false,
+        updateShadowTokens: vi.fn(),
+      },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    await nextTick();
+
+    // 1. Start an 'append' load (loadingMore becomes true and stays in flight)
+    const loadMoreBtn = wrapper.find('.bui-loadmore-wrap button.bui-ghost-btn');
+    await loadMoreBtn.trigger('click');
+    await nextTick();
+    expect(loadMoreBtn.attributes('disabled')).toBeDefined();
+
+    // 2. Interrupt with 'reset' refresh before 'append' resolves
+    const refreshBtn = wrapper.findAll('button.bui-tab-btn').find((b) => b.text().includes('换一换'));
+    await refreshBtn!.trigger('click');
+    await new Promise((r) => setTimeout(r, 0));
+    await nextTick();
+
+    // Resolve stale append late
+    resolveAppend({ ok: true, data: { hasMore: true, cards: [] } });
+    await new Promise((r) => setTimeout(r, 0));
+    await nextTick();
+
+    // 3. loadingMore must NOT be wedged; Load More button is enabled and triggers next append
+    const loadMoreAfter = wrapper.find('.bui-loadmore-wrap button.bui-ghost-btn');
+    expect(loadMoreAfter.attributes('disabled')).toBeUndefined();
+    const callsBefore = sendMessageMock.mock.calls.length;
+    await loadMoreAfter.trigger('click');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sendMessageMock.mock.calls.length).toBe(callsBefore + 1);
+
+    wrapper.unmount();
+  });
 });

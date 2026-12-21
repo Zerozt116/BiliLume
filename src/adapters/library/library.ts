@@ -100,6 +100,17 @@ export function readBiliCsrf(cookieStr?: string): string {
   return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
+export function readBiliMid(cookieStr?: string): string {
+  const source =
+    typeof cookieStr === 'string'
+      ? cookieStr
+      : typeof document !== 'undefined'
+        ? document.cookie
+        : '';
+  const match = source.match(/(?:^|;\s*)DedeUserID=([^;]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]).trim() : '';
+}
+
 export function computeWatchProgress(
   progressSec: number,
   durationSec: number,

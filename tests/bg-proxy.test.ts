@@ -504,4 +504,68 @@ describe('createBgProxyHandler', () => {
       expect(p2Res.data.url).toContain('part-222.mp4');
     }
   });
+
+  it('invalidates auth-dependent caches when authUid changes and rejects unexpected /nav error codes', async () => {
+    let stage = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/x/web-interface/nav/stat')) {
+        return new Response(JSON.stringify({ code: 0, data: { following: 3, follower: 8 } }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/x/web-interface/nav')) {
+        stage++;
+        if (stage === 1) {
+          // Transient WAF error must fail (not be cached as logged out)
+          return new Response(JSON.stringify({ code: -412, message: 'risk control' }), {
+            status: 200,
+          });
+        }
+        if (stage === 2) {
+          // Logged-out response (-101) with WBI img keys is valid
+          return new Response(
+            JSON.stringify({
+              code: -101,
+              data: {
+                isLogin: false,
+                wbi_img: {
+                  img_url: 'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+                  sub_url: 'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        // Logged-in response after session cookie changes
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { isLogin: true, mid: 9527, uname: 'LoggedInUser', face: '' },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: -404 }), { status: 404 });
+    });
+
+    const handler = createBgProxyHandler({ fetchImpl: fetchMock as unknown as typeof fetch });
+    const errRes = await handler({ type: 'bui:nav-profile', authUid: '' });
+    expect(errRes.ok).toBe(false);
+
+    const loggedOut = await handler({ type: 'bui:nav-profile', authUid: '' });
+    expect(loggedOut.ok).toBe(true);
+    if (loggedOut.ok && 'isLogin' in loggedOut.data) {
+      expect(loggedOut.data.isLogin).toBe(false);
+    }
+
+    // Switching authUid from '' -> '9527' immediately invalidates navCache & nav-profile cache
+    const loggedIn = await handler({ type: 'bui:nav-profile', authUid: '9527' });
+    expect(loggedIn.ok).toBe(true);
+    if (loggedIn.ok && 'isLogin' in loggedIn.data) {
+      expect(loggedIn.data.isLogin).toBe(true);
+      expect(loggedIn.data.mid).toBe(9527);
+    }
+  });
 });

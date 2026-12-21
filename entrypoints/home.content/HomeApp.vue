@@ -134,6 +134,7 @@ async function fetchFeed(mode: 'reset' | 'append') {
   if (!isHomeActive.value) return;
   if (mode === 'reset') {
     loading.value = true;
+    loadingMore.value = false;
     errorMessage.value = '';
     requiresLogin.value = false;
     currentPage.value = 1;
@@ -154,11 +155,8 @@ async function fetchFeed(mode: 'reset' | 'append') {
   });
   if (seq !== feedRequestSeq) return;
 
-  if (mode === 'reset') {
-    loading.value = false;
-  } else {
-    loadingMore.value = false;
-  }
+  loading.value = false;
+  loadingMore.value = false;
 
   if (!res.ok) {
     errorMessage.value = res.error;
@@ -309,6 +307,8 @@ watch(
   (active) => {
     if (!active) {
       feedRequestSeq++;
+      loading.value = false;
+      loadingMore.value = false;
       activePreviewBvid.value = '';
       filterOpen.value = false;
       scrolledPastThreshold.value = false;
