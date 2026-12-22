@@ -236,7 +236,8 @@ export function normalizeBangumiItems(items: unknown): HomeVideoCard[] {
     const badge = score || (typeof item.badge === 'string' ? item.badge : '');
     const normalizedUrl =
       typeof item.url === 'string' && item.url ? normalizeHttpsUrl(item.url) : '';
-    const href = normalizedUrl || `https://www.bilibili.com/bangumi/play/ss${seasonId}`;
+    const href =
+      normalizedUrl || `https://www.bilibili.com/bangumi/play/ss${encodeURIComponent(String(seasonId))}`;
 
     out.push({
       id: `ss${seasonId}`,

@@ -179,6 +179,13 @@ export function tagVideoDomStructure(doc: Document = document): void {
   injectCommentsShadowStyles(doc, COMMENTS_SHADOW_STYLE_ATTR);
 }
 
+export function clearVideoClutterTags(doc: Document = document): void {
+  const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-video-clutter]');
+  for (const el of Array.from(tagged)) {
+    el.removeAttribute('data-bui-video-clutter');
+  }
+}
+
 export function removeVideoCommentsShadowStyles(doc: Document = document): void {
   removeCommentsShadowStyles(doc, COMMENTS_SHADOW_STYLE_ATTR);
 }
@@ -194,12 +201,7 @@ export function untagVideoDomStructure(doc: Document = document): void {
   }
   doc.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
   clearVideoHeaderClearance(doc);
-
-  const tagged = doc.querySelectorAll<HTMLElement>('[data-bui-video-clutter]');
-  for (const el of Array.from(tagged)) {
-    el.removeAttribute('data-bui-video-clutter');
-  }
-
+  clearVideoClutterTags(doc);
   removeVideoCommentsShadowStyles(doc);
 }
 
@@ -210,7 +212,7 @@ export function untagVideoDomStructure(doc: Document = document): void {
 export function buildVideoStyleCss(): string {
   const S = 'html[data-bui-active="true"][data-bui-page="video"]:not([data-bui-video-native="true"])';
   const SEND_MSG_SEL =
-    ':is(.up-detail-top .send-msg, #v_upinfo .send-msg, .up-panel-container .send-msg, #v_upinfo a[href*="message.bilibili.com"]:not(:has(button, .default-btn)), .up-panel-container a[href*="message.bilibili.com"]:not(:has(button, .default-btn)))';
+    ':is(.up-detail-top .send-msg, #v_upinfo .send-msg, .up-panel-container .send-msg, .membersinfo-upcard-wrap .send-msg, #v_upinfo a[href*="message.bilibili.com"]:not(:has(button, .default-btn)), .up-panel-container a[href*="message.bilibili.com"]:not(:has(button, .default-btn)), .membersinfo-upcard-wrap a[href*="message.bilibili.com"]:not(:has(button, .default-btn)))';
 
   return `
 /* ===== GLOBAL VIDEO CANVAS TRANSPARENCY ===== */
@@ -251,7 +253,8 @@ ${S}[data-bui-fullscreen="true"] .bpx-player-container {
   box-shadow: none !important;
 }
 
-${S} .bpx-player-container[data-screen="mini"] {
+${S} .bpx-player-container[data-screen="mini"],
+${S} #bilibili-player.mini-player .bpx-player-container {
   border-radius: 10px !important;
   border: 1px solid var(--bui-glass-border) !important;
 }
@@ -313,8 +316,8 @@ ${S} .playlist-container--right {
 ${S} #viewbox_report,
 ${S} .video-info-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -348,8 +351,8 @@ ${S} #arc_toolbar_report,
 ${S} .video-toolbar-container,
 ${S} .video-toolbar-v1 {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -390,8 +393,8 @@ ${S} .video-desc-container,
 ${S} #v_tag,
 ${S} .video-tag-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -402,6 +405,18 @@ ${S} .video-tag-container {
 
 ${S} .desc-info-text {
   color: var(--bui-text-1) !important;
+}
+
+${S} #v_desc .toggle-btn,
+${S} .video-desc-container .toggle-btn,
+${S} .video-desc-container .toggle-btn-text {
+  color: var(--bui-text-2) !important;
+}
+
+${S} #v_desc .toggle-btn:hover,
+${S} .video-desc-container .toggle-btn:hover,
+${S} .video-desc-container .toggle-btn:hover .toggle-btn-text {
+  color: var(--bui-accent) !important;
 }
 
 ${S} .tag-panel .tag-link,
@@ -429,8 +444,8 @@ ${S} #commentapp,
 ${S} #comment,
 ${S} .comment-m-v1 {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -452,6 +467,9 @@ ${S} bili-comments {
   --text1: var(--bui-text-1);
   --text2: var(--bui-text-2);
   --text3: var(--bui-text-3);
+  --text4: var(--bui-text-3);
+  --graph_weak: var(--bui-text-3);
+  --graph_icon: var(--bui-text-2);
   --line_regular: var(--bui-divider);
   --line_light: var(--bui-divider);
   --brand_pink: var(--bui-accent);
@@ -465,19 +483,20 @@ ${S} .comment-container {
   background: transparent !important;
 }
 
-/* Opaque-frosted surface for light-DOM comment emoji pickers (no nested backdrop-filter) */
-${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker, [class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]):not(img):not(button):not([role="button"]):not([class*="btn"]):not(:is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker, [class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]) *) {
+/* Opaque-frosted surface for light-DOM & body-portaled comment emoji pickers (no nested backdrop-filter) */
+${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker, [class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]):not(img):not(button):not([role="button"]):not([class*="btn"]):not(:is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker, [class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]) *),
+${S} body > :is(.bili-emoji-picker, .comment-emoji-box) {
   background: var(--bui-popover-bg) !important;
   background-color: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
   color: var(--bui-text-1) !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
-${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker) :is(.emoji-tabs, .emoji-tab-wrap, .tabs, .tab-bar) {
+${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment, body) :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker) :is(.emoji-tabs, .emoji-tab-wrap, .tabs, .tab-bar) {
   background: var(--bui-popover-subtle) !important;
   border-top: 1px solid var(--bui-divider) !important;
 }
@@ -487,8 +506,8 @@ ${S} #v_upinfo,
 ${S} .up-panel-container,
 ${S} .membersinfo-upcard-wrap {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -661,8 +680,8 @@ ${S} .base-video-sections-v1,
 ${S} .action-list-container,
 ${S} .playlist-video-action-list-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -674,6 +693,23 @@ ${S} .video-pod .video-pod__body,
 ${S} .base-video-sections-v1 .video-sections-content-list,
 ${S} .multi-page-v1 .cur-list {
   background: transparent !important;
+}
+
+${S} .video-pod .header-top .title,
+${S} .video-pod__header .title,
+${S} .base-video-sections-v1 .sections-head_title,
+${S} #multi_page .head-con .head-title,
+${S} .video-pod__item:not(.active) .title,
+${S} .video-episode-card__info-title:not(.video-episode-card__info-title-active),
+${S} .cur-list li:not(.on) a {
+  color: var(--bui-text-1) !important;
+}
+
+${S} .video-pod .amt,
+${S} .video-pod__header [class*="count"],
+${S} .video-pod__item:not(.active) :is(.duration, [class*="duration"], [class*="stat"]),
+${S} .cur-list li:not(.on) .duration {
+  color: var(--bui-text-3) !important;
 }
 
 ${S} .video-pod__item.active,
@@ -691,8 +727,8 @@ ${S} .action-list-item-wrap.on {
 ${S} .recommend-list-v1,
 ${S} .recommend-list-container {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -798,8 +834,8 @@ ${S} .van-popper,
 ${S} .video-share-popover,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   color: var(--bui-text-1) !important;

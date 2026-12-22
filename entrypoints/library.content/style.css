@@ -1,3 +1,5 @@
+@import '../../src/styles/cult-shadow-base.css';
+
 :host {
   all: initial;
   display: block;
@@ -43,8 +45,8 @@
   padding: 5px;
   border-radius: 999px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
 }
@@ -65,16 +67,15 @@
   transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.bui-lib-tab:hover {
+.bui-lib-tab:not(.is-active):hover {
   color: var(--bui-text-1);
   background: rgba(128, 128, 128, 0.12);
 }
 
 .bui-lib-tab.is-active {
-  background: var(--bui-accent);
+  background: transparent;
   color: var(--bui-accent-fg);
   font-weight: 600;
-  box-shadow: 0 3px 12px var(--bui-accent-glow);
 }
 
 .bui-lib-actions {
@@ -92,8 +93,8 @@
   padding: 0 12px;
   border-radius: 999px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-2);
@@ -140,8 +141,8 @@
   border-radius: 999px;
   border: 1px solid var(--bui-glass-border);
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);
   font-size: 12.5px;
@@ -159,8 +160,8 @@
 
 .bui-lib-btn.is-primary {
   background: var(--bui-accent);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: var(--bui-accent-fg);
   border-color: transparent;
   font-weight: 600;
@@ -185,8 +186,8 @@
   padding: 10px 14px;
   border-radius: 16px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
 }
@@ -206,13 +207,13 @@
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
-.bui-folder-pill:hover {
+.bui-folder-pill:not(.is-active):hover {
   background: var(--bui-btn-secondary-bg);
   color: var(--bui-text-1);
 }
 
 .bui-folder-pill.is-active {
-  background: var(--bui-accent);
+  background: transparent;
   border-color: transparent;
   color: var(--bui-accent-fg);
   font-weight: 600;
@@ -302,8 +303,8 @@
   border-radius: 16px;
   padding: 8px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   display: flex;
@@ -590,8 +591,8 @@
   padding: 44px 24px;
   border-radius: 20px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   text-align: center;
@@ -612,35 +613,36 @@
   color: var(--bui-text-2);
 }
 
-.bui-native-banner {
-  width: calc(100% - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px)));
-  max-width: calc(
-    var(--bui-container-max, 2560px) - 2 * var(--bui-page-gutter, clamp(20px, 2.8vw, 56px))
-  );
-  margin: 12px auto 0;
-  padding: 10px 18px;
-  border-radius: 16px;
-  background: var(--bui-glass-bg-elevated);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
-  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
-  border: 1px solid var(--bui-glass-border);
-  box-shadow: var(--bui-glass-shadow);
-  display: flex;
+.bui-native-return-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 2147482999;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--bui-glass-bg-elevated);
+  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  border: 1px solid var(--bui-accent-border);
+  box-shadow: var(--bui-glass-shadow);
+  color: var(--bui-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-@media (max-width: 820px) {
-  .bui-native-banner {
-    width: calc(100% - 24px);
-  }
+.bui-native-return-btn:hover {
+  background: var(--bui-accent);
+  color: var(--bui-accent-fg);
+  border-color: transparent;
 }
 
-.bui-empty-card .bui-lib-btn,
-.bui-native-banner .bui-lib-btn {
-  backdrop-filter: none;
+.bui-empty-card .bui-lib-btn {
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .bui-sentinel {
@@ -654,16 +656,18 @@
 
 .bui-toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   bottom: 24px;
-  transform: translateX(-50%);
   z-index: 2147483005;
   max-width: calc(100vw - 32px);
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);

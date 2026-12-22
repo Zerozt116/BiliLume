@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applySpaceCardInjectedDate,
   buildSpaceStyleCss,
@@ -14,6 +14,12 @@ import {
   tagSpaceDomStructure,
   untagSpaceDomStructure,
 } from '../src/adapters/space/space-adapter';
+
+afterEach(() => {
+  untagSpaceDomStructure(document);
+  document.body.innerHTML = '';
+  document.head.innerHTML = '';
+});
 
 describe('tagSpaceDomStructure', () => {
   it('tags new VUI Space DOM hero, banner, navbar, and video grid without reparenting nodes', () => {
@@ -603,5 +609,58 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     nowMs += 301_000;
     hydrator.sync(document);
     expect(fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1FAIL003').length).toBe(2);
+  });
+
+  it('keeps injected date stable on .rep-video cards without thrashing and ignores date words inside video descriptions', async () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="rep-video" id="rep-card">
+          <a href="//www.bilibili.com/video/BV1REP0001">代表作</a>
+          <div class="rep-info">
+            <p class="bili-video-card__desc">昨天刚录制的测试视频</p>
+          </div>
+        </div>
+      </div>
+    `;
+    const card = document.getElementById('rep-card')!;
+    expect(extractExistingCardDateText(card)).toBeNull();
+
+    const fetchPubdate = vi.fn().mockResolvedValue(1_700_000_000);
+    const hydrator = createSpaceMasterpieceDateHydrator({
+      fetchPubdate,
+      now: () => 1_700_100_000_000,
+    });
+
+    hydrator.sync(document);
+    await new Promise((r) => setTimeout(r, 0));
+    const injectedBefore = card.querySelector<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}="true"]`);
+    expect(injectedBefore).not.toBeNull();
+
+    // Repeated sync() calls must keep the exact same DOM node (zero remove/re-append loop)
+    hydrator.sync(document);
+    hydrator.sync(document);
+    const injectedAfter = card.querySelector<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}="true"]`);
+    expect(injectedAfter).toBe(injectedBefore);
+  });
+
+  it('tags icon-only skin and more buttons next to 2-child .vui_popover wrappers', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo">
+          <div class="bili-avatar"></div>
+          <div class="ops-bar">
+            <div class="vui_popover">
+              <button class="vui_button" id="view-btn">视角：我自己</button>
+              <div class="vui_popover-content"><ul><li>访客视角</li></ul></div>
+            </div>
+            <button id="skin-btn"><svg><path d="M0 0h10v10z"/></svg></button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+    expect(document.getElementById('view-btn')?.dataset.buiSpaceBtn).toBe('secondary');
+    expect(document.getElementById('skin-btn')?.dataset.buiSpaceBtn).toBe('secondary');
   });
 });

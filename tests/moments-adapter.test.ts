@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildMomentsStyleCss,
   clearMomentsItemTags,
+  ensureMomentsStyleInjected,
   hasMomentsVideoTab,
   isMomentsDetailRoute,
   MOMENTS_COMMENTS_SHADOW_ATTR,
@@ -188,6 +189,9 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     expect(document.getElementById('selected-chip')?.getAttribute('data-bui-moments-topic-pill')).toBe(
       'true',
     );
+    expect(
+      document.getElementById('selected-chip')?.hasAttribute('data-bui-moments-topic-native-box'),
+    ).toBe(false);
     expect(document.getElementById('selected-topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe(
       'true',
     );
@@ -237,6 +241,9 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     tagMomentsDomStructure(document);
     // Atomic .bili-topic-search itself is the pill — never split into topic-row + inner child
     expect(document.getElementById('topic-search')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(
+      document.getElementById('topic-search')?.getAttribute('data-bui-moments-topic-native-box'),
+    ).toBe('true');
     expect(document.getElementById('topic-search')?.hasAttribute('data-bui-moments-topic-row')).toBe(false);
     expect(document.getElementById('topic-selector')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
     expect(document.getElementById('outer-topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
@@ -250,6 +257,9 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
 
     clearMomentsItemTags(document);
     expect(openPanel.hasAttribute('data-bui-moments-popover')).toBe(false);
+    expect(
+      document.getElementById('topic-search')?.hasAttribute('data-bui-moments-topic-native-box'),
+    ).toBe(false);
 
     // Bare text node next to child icon <div> + hidden .bili-topic-search skipped when topic chip is selected
     document.body.innerHTML = `
@@ -268,8 +278,82 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     tagMomentsDomStructure(document);
     expect(document.getElementById('hidden-search')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
     expect(document.getElementById('bare-text-pill')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(
+      document.getElementById('bare-text-pill')?.hasAttribute('data-bui-moments-topic-native-box'),
+    ).toBe(false);
     expect(document.getElementById('selector-2')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
     expect(document.getElementById('empty-2')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+  });
+
+  it('preserves native-box geometry for expanded .bili-topic-search on narrow viewports and absolute-child triggers, and tags custom composer footer rows', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing" id="narrow-composer">
+        <div class="bili-dyn-publishing__topic">
+          <div class="bili-topic-selector">
+            <div class="bili-topic-search" id="expanded-topic-search">
+              <div class="bili-topic-search__body">选择话题</div>
+            </div>
+          </div>
+        </div>
+        <div class="bili-dyn-publishing__input">
+          <div class="bili-rich-textarea" contenteditable="true"></div>
+        </div>
+        <div class="bili-dyn-publishing__action-bar" id="custom-footer-row">
+          <div class="left-icons">
+            <button type="button" class="tool-icon"><svg></svg></button>
+            <button type="button" class="tool-icon"><svg></svg></button>
+          </div>
+          <button type="button" id="custom-pub-btn">发布</button>
+        </div>
+      </div>
+    `;
+
+    const composer = document.getElementById('narrow-composer') as HTMLElement;
+    composer.getBoundingClientRect = () =>
+      ({ width: 500, height: 180, top: 0, left: 0, right: 500, bottom: 180, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    const expandedSearch = document.getElementById('expanded-topic-search') as HTMLElement;
+    expandedSearch.getBoundingClientRect = () =>
+      ({ width: 360, height: 28, top: 12, left: 16, right: 376, bottom: 40, x: 16, y: 12, toJSON: () => ({}) }) as DOMRect;
+
+    tagMomentsDomStructure(document);
+    expect(expandedSearch.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(expandedSearch.getAttribute('data-bui-moments-topic-native-box')).toBe('true');
+    expect(document.getElementById('custom-pub-btn')?.getAttribute('data-bui-moments-pub-btn')).toBe('true');
+    expect(
+      document.getElementById('custom-footer-row')?.getAttribute('data-bui-moments-composer-footer'),
+    ).toBe('true');
+
+    clearMomentsItemTags(document);
+    expect(expandedSearch.hasAttribute('data-bui-moments-topic-native-box')).toBe(false);
+    expect(
+      document.getElementById('custom-footer-row')?.hasAttribute('data-bui-moments-composer-footer'),
+    ).toBe(false);
+
+    // Non-.bili-topic-search trigger with an internal position:absolute child also gets native-box tag
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing">
+        <div class="bili-dyn-publishing__topic">
+          <div class="custom-topic-trigger" id="custom-abs-trigger">
+            <i class="icon"></i>
+            <div style="position: absolute">选择话题</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('custom-abs-trigger')?.getAttribute('data-bui-moments-topic-pill')).toBe(
+      'true',
+    );
+    expect(
+      document.getElementById('custom-abs-trigger')?.getAttribute('data-bui-moments-topic-native-box'),
+    ).toBe('true');
+
+    clearMomentsItemTags(document);
+    expect(
+      document.getElementById('custom-abs-trigger')?.hasAttribute('data-bui-moments-topic-native-box'),
+    ).toBe(false);
   });
 
   it('reads active native moments tab label for video-only sync', () => {
@@ -374,6 +458,14 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-topic');
     expect(css).toContain('.dyn-card-opus__title');
     expect(css).toContain('[data-bui-moments-topic-pill="true"]');
+    const nativeBoxGateSelector =
+      ':not(.bili-topic-search):not([class*="topic-search"]):not([data-bui-moments-topic-native-box="true"])';
+    const nativeBoxGateIdx = css.indexOf(nativeBoxGateSelector);
+    expect(nativeBoxGateIdx).toBeGreaterThan(-1);
+    const nativeBoxGateEnd = css.indexOf('}', nativeBoxGateIdx);
+    expect(css.slice(nativeBoxGateIdx, nativeBoxGateEnd)).toContain('width: fit-content !important');
+    expect(css).toContain('[data-bui-moments-composer-footer="true"]');
+    expect(css).toContain('margin-top: 14px !important');
     expect(css).toContain('[data-bui-moments-popover="true"]');
     expect(css).toContain('.bili-dyn-publishing__topic:empty');
     expect(css).toContain('.bili-topic-selector:has(> div, > button, > a)');
@@ -400,8 +492,29 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"]');
     expect(css).toContain('[data-bui-moments-ad="true"]');
     expect(css).toContain(
-      ':is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, [role="dialog"])',
+      ':is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item, .opus-detail__content, .bili-opus-view) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, [role="dialog"])',
     );
+    // Footer actions (转发 / 评论 / 点赞): clean backgroundless accent hover + icon micro-motion
+    const actionHoverIdx = css.indexOf('.bili-dyn-action:hover {');
+    expect(actionHoverIdx).toBeGreaterThan(-1);
+    const actionHoverBlock = css.slice(actionHoverIdx, css.indexOf('}', actionHoverIdx));
+    expect(actionHoverBlock).toContain('background: transparent !important');
+    expect(actionHoverBlock).toContain('color: var(--bui-accent) !important');
+    expect(actionHoverBlock).not.toContain('var(--bui-accent-soft)');
+    expect(css).not.toContain('padding: 4px 12px !important');
+    expect(css).toContain('transform: translateY(-1px) scale(1.08)');
+    // Canvas background-skin bleed & dark-mode secondary/forwarded author typography
+    expect(css).toContain('#app > :has(.bili-dyn-home--member, .bili-dyn-detail, .opus-detail, .bili-opus-view)');
+    expect(css).toContain('#app :is(.bg, .bgc, .bg-img');
+    expect(css).toContain('[data-bui-moments-bg="true"]');
+    expect(css).toContain('.bili-dyn-time *');
+    expect(css).toContain('.bili-dyn-item__desc *');
+    expect(css).toContain('.bili-dyn-orig-author');
+    expect(css).toContain('.bili-dyn-content__orig.reference');
+    expect(css).not.toContain('.bili-dyn-content__orig,\n');
+    expect(css).toContain('.bili-dyn-card-link-common');
+    expect(css).toContain('[class*="bili-dyn-card-"]:not(.bili-dyn-card-goods)');
+    expect(css).toContain(':not(:is(.opus-detail__content, .bili-opus-view) *)');
   });
 
   it('preserves data-bui-native-peek owned by another page while clearing it when owned by moments', () => {
@@ -431,5 +544,126 @@ describe('buildMomentsStyleCss', () => {
       </div>
     `;
     expect(hasMomentsVideoTab(document)).toBe(true);
+  });
+
+  it('handles wide single-line absolute topic labels, ignores popover internal absolute icons, and tags visible card menus', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing" id="pub-box">
+        <div class="bili-dyn-publishing__topic">
+          <div id="wide-abs-pill" class="custom-topic">
+            <span id="wide-abs-label" style="position: absolute"># 选择话题</span>
+          </div>
+          <div id="normal-pill" class="custom-topic">
+            <span># 热门话题</span>
+            <div id="open-topic-pop" class="bili-topic-search__panel" style="position: absolute; display: block;">
+              <i style="position: absolute">badge</i>
+              <span>推荐话题</span>
+            </div>
+          </div>
+        </div>
+        <div class="bili-rich-textarea"></div>
+        <div id="stacked-status">状态提示</div>
+        <div id="pub-row"><button id="pub-submit">发布</button></div>
+      </div>
+      <div class="bili-dyn-list__item">
+        <div class="bili-dyn-more__menu" id="card-menu" style="position: absolute; display: block;">举报</div>
+      </div>
+    `;
+
+    const mockRect = (el: Element | null, rect: Partial<DOMRect>) => {
+      if (!el) return;
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        x: rect.left ?? 0,
+        y: rect.top ?? 0,
+        top: rect.top ?? 0,
+        left: rect.left ?? 0,
+        bottom: (rect.top ?? 0) + (rect.height ?? 0),
+        right: (rect.left ?? 0) + (rect.width ?? 0),
+        width: rect.width ?? 0,
+        height: rect.height ?? 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+    };
+
+    mockRect(document.getElementById('pub-box'), { width: 680, height: 180 });
+    mockRect(document.getElementById('wide-abs-label'), { width: 240, height: 28 });
+    mockRect(document.getElementById('open-topic-pop'), { width: 280, height: 200 });
+    mockRect(document.getElementById('stacked-status'), { top: 100, left: 0, width: 640, height: 14 });
+    mockRect(document.getElementById('pub-row'), { top: 114, left: 0, width: 640, height: 32 });
+    mockRect(document.getElementById('card-menu'), { width: 100, height: 48 });
+
+    tagMomentsDomStructure(document, { includeCommentsShadow: false });
+
+    // Wide single-line (240x28) absolute child is NOT misclassified as a popover -> preserves native box
+    expect(document.getElementById('wide-abs-pill')?.dataset.buiMomentsTopicNativeBox).toBe('true');
+    // Normal pill's open popover absolute child must NOT flip native-box onto the pill
+    expect(document.getElementById('normal-pill')?.hasAttribute('data-bui-moments-topic-native-box')).toBe(
+      false,
+    );
+    // Stacked status row above pub-row must NOT also get footer margin tag
+    expect(document.getElementById('pub-row')?.dataset.buiMomentsComposerFooter).toBe('true');
+    expect(document.getElementById('stacked-status')?.hasAttribute('data-bui-moments-composer-footer')).toBe(
+      false,
+    );
+    // Visible .bili-dyn-more__menu is tagged as open popover
+    expect(document.getElementById('card-menu')?.dataset.buiMomentsPopover).toBe('true');
+  });
+
+  it('tags decorative background skin siblings (including .bgc and nested skin wrappers) while protecting wallpaper layer, shadow hosts, modals, masks, and feed nodes', () => {
+    document.body.innerHTML = `
+      <div id="bui-wallpaper-layer" class="bg-wallpaper"></div>
+      <div id="bili-glass-shell"></div>
+      <div id="app">
+        <div class="home-wrapper">
+          <div id="class-bg" class="home-bg"></div>
+          <div id="direct-bgc" class="bgc"></div>
+          <div class="layout-shell">
+            <div id="nested-bgc" class="bgc"></div>
+          </div>
+          <div id="fixed-bg" style="position: fixed; z-index: 4; background-color: rgb(215, 236, 232);"></div>
+          <div id="modal-mask" class="bili-modal" style="position: fixed; z-index: 1000; background-color: rgba(0,0,0,0.5);"></div>
+          <div id="lightbox-mask" class="viewer-mask" style="position: fixed; z-index: 5; background-color: rgba(0,0,0,0.5);"></div>
+          <div class="bili-dyn-home--member" id="dyn-home">
+            <main><div class="bili-dyn-item">Feed item</div></main>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const fixedBg = document.getElementById('fixed-bg') as HTMLElement;
+    vi.spyOn(fixedBg, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 1440,
+      bottom: 900,
+      width: 1440,
+      height: 900,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    tagMomentsDomStructure(document, { includeCommentsShadow: false });
+
+    expect(document.getElementById('class-bg')?.dataset.buiMomentsBg).toBe('true');
+    expect(document.getElementById('direct-bgc')?.dataset.buiMomentsBg).toBe('true');
+    expect(document.getElementById('nested-bgc')?.dataset.buiMomentsBg).toBe('true');
+    expect(fixedBg.dataset.buiMomentsBg).toBe('true');
+    expect(document.getElementById('bui-wallpaper-layer')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(document.getElementById('bili-glass-shell')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(document.getElementById('modal-mask')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(document.getElementById('lightbox-mask')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(document.getElementById('dyn-home')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+
+    ensureMomentsStyleInjected(document);
+    ensureMomentsStyleInjected(document);
+    expect(document.querySelectorAll(`#${MOMENTS_STYLE_ELEMENT_ID}`).length).toBe(1);
+
+    untagMomentsDomStructure(document);
+    expect(document.getElementById(MOMENTS_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.getElementById('class-bg')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(document.getElementById('direct-bgc')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(document.getElementById('nested-bgc')?.hasAttribute('data-bui-moments-bg')).toBe(false);
+    expect(fixedBg.hasAttribute('data-bui-moments-bg')).toBe(false);
   });
 });

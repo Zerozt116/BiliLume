@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 import {
   BRAND_DESCRIPTION,
@@ -8,7 +9,10 @@ import {
 
 export default defineConfig({
   outDir: 'dist',
-  modules: ['@wxt-dev/module-vue'],
+  modules: ['@wxt-dev/module-react'],
+  vite: () => ({
+    plugins: [tailwindcss()],
+  }),
   zip: {
     excludeSources: ['docs/**'],
   },
@@ -31,7 +35,7 @@ export default defineConfig({
     browser_specific_settings: {
       gecko: {
         id: 'bililume@zerozt116.github.io',
-        strict_min_version: '115.0',
+        strict_min_version: '128.0',
       },
     },
   },

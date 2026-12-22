@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme {
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+}
+
+@theme inline {
+  --color-bui-accent: var(--bui-accent);
+  --color-bui-accent-fg: var(--bui-accent-fg);
+  --color-bui-accent-hover: var(--bui-accent-hover);
+  --color-bui-accent-soft: var(--bui-accent-soft);
+  --color-bui-accent-border: var(--bui-accent-border);
+  --color-bui-glass: var(--bui-glass-bg);
+  --color-bui-glass-elevated: var(--bui-glass-bg-elevated);
+  --color-bui-glass-border: var(--bui-glass-border);
+  --color-bui-text-1: var(--bui-text-1);
+  --color-bui-text-2: var(--bui-text-2);
+  --color-bui-text-3: var(--bui-text-3);
+  --color-bui-divider: var(--bui-divider);
+  --color-bui-popover: var(--bui-popover-bg);
+  --color-bui-popover-subtle: var(--bui-popover-subtle);
+  --color-bui-popover-hover: var(--bui-popover-hover);
+}
+
+/*
+ * Shadow DOM compatibility for Tailwind v4:
+ * CSS custom-property registration rules inside ShadowRoot <style> tags are ignored by browsers,
+ * so we explicitly initialize Tailwind's internal custom properties inside @layer base.
+ */
+@layer base {
+  :host,
+  :root,
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    --tw-border-style: solid;
+    --tw-outline-style: solid;
+    --tw-inset-shadow: 0 0 #0000;
+    --tw-inset-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-width: 0px;
+    --tw-ring-offset-color: #ffffff;
+    --tw-ring-color: rgb(59 130 246 / 0.5);
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-shadow: 0 0 #0000;
+    --tw-shadow-colored: 0 0 #0000;
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    --tw-translate-z: 0;
+    --tw-rotate-x: initial;
+    --tw-rotate-y: initial;
+    --tw-rotate-z: initial;
+    --tw-skew-x: initial;
+    --tw-skew-y: initial;
+    --tw-scale-x: 1;
+    --tw-scale-y: 1;
+    --tw-scale-z: 1;
+  }
+}
+
+/* Cult UI Tactile Surface Primitives (strictly single-layer backdrop-filter) */
+@layer components {
+  .cult-texture-surface {
+    background: var(--bui-glass-bg);
+    -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+    backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+    border: 1px solid var(--bui-glass-border);
+    box-shadow: var(--bui-glass-shadow);
+  }
+
+  .cult-texture-surface-elevated {
+    background: var(--bui-glass-bg-elevated);
+    -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+    backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+    border: 1px solid var(--bui-glass-border);
+    box-shadow: var(--bui-glass-shadow);
+  }
+
+  .cult-texture-inner {
+    background: var(--bui-btn-secondary-bg);
+    border: 1px solid var(--bui-divider);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .cult-pill-track {
+    background: rgba(128, 128, 128, 0.11);
+    border: 1px solid var(--bui-divider);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+
+  .cult-accent-pill {
+    background: var(--bui-accent);
+    color: var(--bui-accent-fg);
+    box-shadow:
+      0 3px 12px var(--bui-accent-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  }
+
+  .cult-double-rim {
+    border: 1px solid var(--bui-glass-border);
+    box-shadow: var(--bui-glass-shadow);
+  }
+}

@@ -1,3 +1,5 @@
+@import '../../src/styles/cult-shadow-base.css';
+
 :host {
   all: initial;
   display: block;
@@ -43,8 +45,8 @@
   padding: 4px;
   border-radius: 999px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
 }
@@ -65,16 +67,15 @@
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.bui-tab-btn:hover {
+.bui-tab-btn:not(.is-active):hover {
   color: var(--bui-text-1);
   background: rgba(128, 128, 128, 0.12);
 }
 
 .bui-tab-btn.is-active {
-  background: var(--bui-accent);
+  background: transparent;
   color: var(--bui-accent-fg);
   font-weight: 600;
-  box-shadow: 0 3px 12px var(--bui-accent-glow);
 }
 
 .bui-tab-btn.is-accent-soft {
@@ -114,8 +115,8 @@
   border-radius: 18px;
   padding: 16px 18px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   display: grid;
@@ -272,8 +273,8 @@
   border-radius: 16px;
   padding: 8px;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   display: flex;
@@ -567,8 +568,8 @@
   max-width: 440px;
   text-align: center;
   background: var(--bui-glass-bg);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   display: flex;
   flex-direction: column;
@@ -584,9 +585,11 @@
 
 .bui-toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   bottom: 24px;
-  transform: translateX(-50%);
   z-index: 2147483003;
   max-width: calc(100vw - 32px);
   display: inline-flex;
@@ -596,8 +599,8 @@
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);
@@ -631,8 +634,8 @@
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-accent-border);
   box-shadow: var(--bui-glass-shadow);
   color: var(--bui-text-1);
@@ -659,8 +662,8 @@
   justify-content: center;
   border-radius: 14px;
   background: var(--bui-glass-bg-elevated);
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-accent-border);
   box-shadow: var(--bui-glass-shadow), 0 6px 20px rgba(15, 23, 42, 0.12);
   color: var(--bui-text-1);

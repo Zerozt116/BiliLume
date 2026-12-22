@@ -28,8 +28,8 @@ const POPOVER_SUBTLE =
 const POPOVER_HOVER =
   'var(--bui-popover-hover, light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.11)))';
 const TEXT_1 = 'var(--bui-text-1, light-dark(#181b24, #f1f5f9))';
-const TEXT_2 = 'var(--bui-text-2, light-dark(#525a6b, #9ca8be))';
-const TEXT_3 = 'var(--bui-text-3, light-dark(#858e9f, #6d788d))';
+const TEXT_2 = 'var(--bui-text-2, light-dark(#525a6b, #c2cee0))';
+const TEXT_3 = 'var(--bui-text-3, light-dark(#858e9f, #97a6be))';
 const DIVIDER = 'var(--bui-divider, light-dark(rgba(15, 23, 42, 0.09), rgba(255, 255, 255, 0.10)))';
 const GLASS_BORDER =
   'var(--bui-glass-border, light-dark(rgba(15, 23, 42, 0.12), rgba(255, 255, 255, 0.16)))';
@@ -47,6 +47,9 @@ const POPOVER_VAR_BRIDGE = `
   --text1: ${TEXT_1} !important;
   --text2: ${TEXT_2} !important;
   --text3: ${TEXT_3} !important;
+  --text4: ${TEXT_3} !important;
+  --graph_weak: ${TEXT_3} !important;
+  --graph_icon: ${TEXT_2} !important;
   --line_regular: ${DIVIDER} !important;
   --line_light: ${DIVIDER} !important;
 `.trim();
@@ -86,7 +89,8 @@ ${LIGHT_PICKER_SEL}:not(button):not([role="button"]):not([class*="btn"]):not([hi
 }
 `.trim();
 
-const INNER_PICKER_ROOT = ':is(#picker, .picker, #wrap, .wrap, .emoji-picker, .emoji-panel)';
+const INNER_PICKER_ROOT =
+  ':is(#picker, .picker, #wrap, .wrap, #container, .container, #panel, .panel, .emoji-picker, .emoji-panel)';
 
 const EMOJI_AND_MENTION_PICKER_CSS = `
 :host {
@@ -168,6 +172,17 @@ function selectShadowCssForHost(tagName: string): string | null {
   if (USER_CARD_TAGS.has(lower)) return USER_CARD_CSS;
   if (POPOVER_WRAPPER_TAGS.has(lower)) return POPOVER_WRAPPER_SHADOW_CSS;
   if (STRUCTURAL_CONTAINER_TAGS.has(lower)) return STRUCTURAL_CONTAINER_CSS;
+  if (lower.startsWith('bili-') && !/(?:button|icon|switch|checkbox|avatar)/.test(lower)) {
+    if (/^bili-.*(?:emoji|emote|emotion|mention|at-panel)/.test(lower)) {
+      return EMOJI_AND_MENTION_PICKER_CSS;
+    }
+    if (/^bili-.*(?:user-card|user-profile)/.test(lower)) {
+      return USER_CARD_CSS;
+    }
+    if (/^bili-.*(?:popover|menu|dropdown)/.test(lower)) {
+      return POPOVER_WRAPPER_SHADOW_CSS;
+    }
+  }
   return null;
 }
 

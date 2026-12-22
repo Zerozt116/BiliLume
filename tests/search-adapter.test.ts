@@ -153,6 +153,26 @@ describe('tagSearchDomStructure & untagSearchDomStructure', () => {
     tagSearchDomStructure(document);
     expect(cell.getAttribute('data-bui-search-ad')).toBeNull();
   });
+
+  it('recovers empty pre-hydration container when zero-result .search-nodata mounts later', () => {
+    document.body.innerHTML = `
+      <div id="i_cecream">
+        <div class="search-layout">
+          <div id="hydration-slot"></div>
+        </div>
+      </div>
+    `;
+
+    tagSearchDomStructure(document);
+    expect(document.getElementById('hydration-slot')?.dataset.buiSearchHiddenHeader).toBe('true');
+
+    document.getElementById('hydration-slot')!.innerHTML =
+      '<div class="search-nodata">没有找到相关内容</div>';
+    tagSearchDomStructure(document);
+    expect(
+      document.getElementById('hydration-slot')?.hasAttribute('data-bui-search-hidden-header'),
+    ).toBe(false);
+  });
 });
 
 describe('buildSearchStyleCss', () => {

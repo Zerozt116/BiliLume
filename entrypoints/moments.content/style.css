@@ -1,3 +1,5 @@
+@import '../../src/styles/cult-shadow-base.css';
+
 :host {
   all: initial;
   position: relative !important;
@@ -6,6 +8,7 @@
   height: 0 !important;
   overflow: visible !important;
   display: block !important;
+  pointer-events: none !important;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei',
     system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -35,8 +38,8 @@
   padding: 8px 14px;
   border-radius: 999px;
   background: var(--bui-glass-bg-elevated, rgba(24, 29, 40, 0.82));
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border, rgba(255, 255, 255, 0.2));
   box-shadow: var(--bui-glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.2));
   color: var(--bui-text-1, #f1f5f9);
@@ -45,7 +48,7 @@
   font-weight: 600;
   cursor: pointer;
   pointer-events: auto;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .bui-moments-pill-btn:hover,
@@ -54,7 +57,6 @@
   background: var(--bui-accent, #fb7299);
   color: var(--bui-accent-fg, #ffffff);
   border-color: transparent;
-  transform: translateY(-1px);
 }
 
 .bui-moments-icon-btn {
@@ -66,15 +68,15 @@
   padding: 0;
   border-radius: 12px;
   background: var(--bui-glass-bg-elevated, rgba(24, 29, 40, 0.82));
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
   border: 1px solid var(--bui-glass-border, rgba(255, 255, 255, 0.2));
   box-shadow: var(--bui-glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.2));
   color: var(--bui-text-1, #f1f5f9);
   font-family: inherit;
   cursor: pointer;
   pointer-events: auto;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .bui-moments-pill-btn:focus-visible,

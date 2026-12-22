@@ -360,7 +360,12 @@ export function normalizeFavoriteResources(
       authorFace: typeof upper.face === 'string' ? normalizeHttpsUrl(upper.face) : '',
       badge: invalid ? '已失效' : '',
       invalid,
-      href: !invalid && bvid ? `https://www.bilibili.com/video/${encodeURIComponent(bvid)}` : '#',
+      href: !invalid
+        ? bvid
+          ? `https://www.bilibili.com/video/${encodeURIComponent(bvid)}`
+          : (typeof r.link === 'string' ? normalizeHttpsUrl(r.link) : '') ||
+            (id > 0 ? `https://www.bilibili.com/video/av${id}` : '')
+        : '',
     });
   }
 

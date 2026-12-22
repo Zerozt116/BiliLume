@@ -166,11 +166,15 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
     if (authUid === undefined) return;
     if (lastAuthUid !== undefined && lastAuthUid !== authUid) {
       navCache = null;
-      cache.delete('nav-profile');
-      cache.delete('unread');
-      cache.delete('watchlater');
+      wbiKeysCache = null;
+      cache.clear();
     }
     lastAuthUid = authUid;
+  }
+
+  function invalidateWbiKeys(): void {
+    wbiKeysCache = null;
+    navCache = null;
   }
 
   async function fetchNavData(): Promise<
@@ -197,7 +201,9 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         const subUrl = data?.wbi_img?.sub_url ?? '';
         if (imgUrl && subUrl) {
           const keys = extractWbiKeys(imgUrl, subUrl);
-          wbiKeysCache = { ...keys, expiresAt: now() + 3_600_000 };
+          if (keys.imgKey && keys.subKey) {
+            wbiKeysCache = { ...keys, expiresAt: now() + 3_600_000 };
+          }
         }
         navCache = { data, expiresAt: now() + 120_000 };
         return { ok: true as const, data };
@@ -411,7 +417,6 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
         try {
           if (req.tab === 'recommend') {
             const page = Math.max(1, req.page ?? 1);
-            const keys = await getWbiKeys();
             const baseParams = {
               fresh_type: 4,
               ps: 16,
@@ -421,19 +426,30 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
               brush: page,
               homepage_ver: 1,
             };
-            const qs = keys
-              ? signWbiParams(baseParams, keys.imgKey, keys.subKey, Math.floor(now() / 1000))
-              : new URLSearchParams(
-                  Object.entries(baseParams).map(([k, v]) => [k, String(v)]),
-                ).toString();
-            const res = await fetchImpl(
-              `https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd?${qs}`,
-              { credentials: 'include' },
-            );
-            if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-            const json = (await res.json()) as { code: number; data?: { item?: unknown[] } };
-            if (json.code !== 0) return { ok: false, error: `API code ${json.code}` };
-            const cards = normalizeRecommendItems(json.data?.item ?? []);
+            const fetchRecommend = async (forceRefreshKeys: boolean) => {
+              if (forceRefreshKeys) invalidateWbiKeys();
+              const keys = await getWbiKeys();
+              const qs = keys
+                ? signWbiParams(baseParams, keys.imgKey, keys.subKey, Math.floor(now() / 1000))
+                : new URLSearchParams(
+                    Object.entries(baseParams).map(([k, v]) => [k, String(v)]),
+                  ).toString();
+              const res = await fetchImpl(
+                `https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd?${qs}`,
+                { credentials: 'include' },
+              );
+              if (!res.ok) return { ok: false as const, error: `HTTP ${res.status}`, code: 0 };
+              const json = (await res.json()) as { code: number; data?: { item?: unknown[] } };
+              return { ok: true as const, json };
+            };
+
+            let attempt = await fetchRecommend(false);
+            if (attempt.ok && (attempt.json.code === -352 || attempt.json.code === -403)) {
+              attempt = await fetchRecommend(true);
+            }
+            if (!attempt.ok) return { ok: false, error: attempt.error };
+            if (attempt.json.code !== 0) return { ok: false, error: `API code ${attempt.json.code}` };
+            const cards = normalizeRecommendItems(attempt.json.data?.item ?? []);
             return { ok: true, data: { cards, hasMore: cards.length > 0 } };
           }
 
@@ -538,16 +554,24 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           }
           if (!cid) return { ok: false, error: 'Unable to resolve video cid' };
 
-          const keys = await getWbiKeys();
-          const sign = (params: Record<string, string | number>) =>
-            keys
+          const fetchPlayurl = async (
+            params: Record<string, string | number>,
+            forceRefreshKeys: boolean,
+          ) => {
+            if (forceRefreshKeys) invalidateWbiKeys();
+            const keys = await getWbiKeys();
+            const qs = keys
               ? signWbiParams(params, keys.imgKey, keys.subKey, Math.floor(now() / 1000))
               : new URLSearchParams(
                   Object.entries(params).map(([k, v]) => [k, String(v)]),
                 ).toString();
+            return fetchImpl(`https://api.bilibili.com/x/player/wbi/playurl?${qs}`, {
+              credentials: 'include',
+            });
+          };
 
           // 1. Prefer HTML5 single-file progressive MP4 (fast start + includes audio)
-          const mp4Qs = sign({
+          const mp4Params = {
             bvid,
             cid,
             qn: 32,
@@ -556,16 +580,19 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
             fourk: 0,
             platform: 'html5',
             high_quality: 0,
-          });
-          const mp4Res = await fetchImpl(
-            `https://api.bilibili.com/x/player/wbi/playurl?${mp4Qs}`,
-            { credentials: 'include' },
-          );
+          };
+          let mp4Res = await fetchPlayurl(mp4Params, false);
           if (mp4Res.ok) {
-            const mp4Json = (await mp4Res.json()) as {
+            let mp4Json = (await mp4Res.json()) as {
               code: number;
               data?: { durl?: Array<{ url?: string; backup_url?: string[] | null }> };
             };
+            if (mp4Json.code === -352 || mp4Json.code === -403) {
+              mp4Res = await fetchPlayurl(mp4Params, true);
+              if (mp4Res.ok) {
+                mp4Json = (await mp4Res.json()) as typeof mp4Json;
+              }
+            }
             const first = mp4Json.data?.durl?.[0];
             if (mp4Json.code === 0 && first?.url) {
               return {
@@ -581,20 +608,17 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
           }
 
           // 2. Fallback to DASH H.264 (AVC1) fMP4 video-only stream
-          const dashQs = sign({
+          const dashParams = {
             bvid,
             cid,
             qn: 32,
             fnval: 16,
             fnver: 0,
             fourk: 0,
-          });
-          const dashRes = await fetchImpl(
-            `https://api.bilibili.com/x/player/wbi/playurl?${dashQs}`,
-            { credentials: 'include' },
-          );
+          };
+          let dashRes = await fetchPlayurl(dashParams, false);
           if (!dashRes.ok) return { ok: false, error: `HTTP ${dashRes.status}` };
-          const dashJson = (await dashRes.json()) as {
+          let dashJson = (await dashRes.json()) as {
             code: number;
             data?: {
               dash?: {
@@ -609,6 +633,11 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
               };
             };
           };
+          if (dashJson.code === -352 || dashJson.code === -403) {
+            dashRes = await fetchPlayurl(dashParams, true);
+            if (!dashRes.ok) return { ok: false, error: `HTTP ${dashRes.status}` };
+            dashJson = (await dashRes.json()) as typeof dashJson;
+          }
           const videos = dashJson.data?.dash?.video ?? [];
           const avcList = videos.filter((v) => v.codecid === 7);
           const pool = avcList.length > 0 ? avcList : videos;

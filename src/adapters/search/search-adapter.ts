@@ -6,7 +6,7 @@ const COMMERCIAL_LINK_SELECTOR =
   'a[href*="cm.bilibili.com"], a[href*="game.bilibili.com"], a[href*="gaoneng.bilibili.com"]';
 const REAL_VIDEO_LINK_SELECTOR = 'a[href*="/video/BV"], a[href*="/video/av"]';
 const PROTECTED_SEARCH_CONTENT_SELECTOR =
-  '.vui_tabs, .search-conditions, .conditions-order, .more-conditions, .video-list, .search-content, .search-all-list, .search-page, .media-card, .b-user-info-card, .bili-live-card, .bili-video-card';
+  '.vui_tabs, .search-conditions, .conditions-order, .more-conditions, .video-list, .search-content, .search-all-list, .search-page, .search-nodata, .search-empty, .vui_empty, .media-card, .b-user-info-card, .bili-live-card, .bili-video-card';
 const HIDDEN_HEADER_SEED_SELECTOR =
   '.bili-header, .mini-header, .international-header, .search-input, .search-input-wrap, .search-input-container, .search-fixed-header, .search-sticky-header';
 
@@ -50,12 +50,7 @@ export function extractSearchKeywordFromUrl(urlStr: string): string | null {
  * grid cell wrappers (`data-bui-search-ad="true"`) so hiding them leaves zero blank grid cells.
  */
 export function tagSearchDomStructure(doc: Document = document): void {
-  // 0. Re-validate previously hidden wrappers so early hydration never permanently hides protected containers
-  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-bui-search-hidden-header]'))) {
-    if (isProtectedOrRootContainer(el)) {
-      el.removeAttribute('data-bui-search-hidden-header');
-    }
-  }
+  const nextHiddenHeaders = new Set<HTMLElement>();
 
   // 1. Walk up from hidden native headers & duplicate search-input nodes to collapse dedicated outer wrappers
   const headerSeeds = doc.querySelectorAll<HTMLElement>(HIDDEN_HEADER_SEED_SELECTOR);
@@ -67,7 +62,7 @@ export function tagSearchDomStructure(doc: Document = document): void {
       cur = cur.parentElement;
     }
     if (highest) {
-      highest.dataset.buiSearchHiddenHeader = 'true';
+      nextHiddenHeaders.add(highest);
     }
   }
 
@@ -90,8 +85,20 @@ export function tagSearchDomStructure(doc: Document = document): void {
         child.querySelector('img, video, canvas, input, button, a'),
       );
       if (text === '' && !hasInteractiveOrMedia) {
-        child.dataset.buiSearchHiddenHeader = 'true';
+        nextHiddenHeaders.add(child);
       }
+    }
+  }
+
+  // Diff-sync data-bui-search-hidden-header so early-hydrated empty containers recover cleanly
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-bui-search-hidden-header]'))) {
+    if (!nextHiddenHeaders.has(el)) {
+      el.removeAttribute('data-bui-search-hidden-header');
+    }
+  }
+  for (const el of nextHiddenHeaders) {
+    if (el.dataset.buiSearchHiddenHeader !== 'true') {
+      el.dataset.buiSearchHiddenHeader = 'true';
     }
   }
 
@@ -258,8 +265,8 @@ ${S} .vui_tabs,
 ${S} .search-layout .vui_tabs,
 ${S} .search-header .vui_tabs {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -300,8 +307,8 @@ ${S} .more-conditions,
 ${S} .search-layout .more-conditions,
 ${S} .search-header .more-conditions {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -412,8 +419,8 @@ ${S} #i_cecream .bili-video-card,
 ${S} .search-layout .bili-video-card,
 ${S} .bili-video-card {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -438,7 +445,7 @@ ${S} .bili-video-card:hover {
 
 ${S} #i_cecream .bili-video-card .bili-video-card__wrap,
 ${S} .bili-video-card .bili-video-card__wrap,
-${S} .bili-video-card .__scale-wrap {
+${S} .bili-video-card .__scale-wrap:not(.bili-video-card__image *):not(.bili-video-card__cover *) {
   background: transparent !important;
   background-color: transparent !important;
   margin: 0 !important;
@@ -520,8 +527,8 @@ ${S} .media-card,
 ${S} .b-user-info-card,
 ${S} .bili-live-card {
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 16px !important;
   box-shadow: var(--bui-glass-shadow) !important;
@@ -533,6 +540,14 @@ ${S} .bili-live-card {
 ${S} .media-card-content-head-title,
 ${S} .b-user-info-card h2 {
   color: var(--bui-text-1) !important;
+}
+
+${S} .media-card :is([class*="desc"], [class*="info"], [class*="meta"]):not(a):not([class*="title"]),
+${S} .b-user-info-card :is(p, [class*="desc"], [class*="stats"]),
+${S} .search-nodata,
+${S} .search-empty,
+${S} .vui_empty {
+  color: var(--bui-text-2) !important;
 }
 
 ${S} #i_cecream :is(.media-card, .b-user-info-card) .bili-video-card,

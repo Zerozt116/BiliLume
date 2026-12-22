@@ -107,6 +107,23 @@ describe('deriveThemePalette & custom theme color safety', () => {
     expect(linked.vars['--bui-container-max']).toBe('2560px');
     expect(linked.vars['--bui-page-gutter']).toBe('clamp(20px, 2.8vw, 56px)');
   });
+
+  it('maintains WCAG AA+ contrast for dark-mode primary, secondary, and tertiary text on frosted and nested surfaces', () => {
+    const dark = deriveThemePalette('#FB7299', 'dark', {
+      ambientFollowAccent: true,
+      glassBlurLevel: 'standard',
+    });
+    const darkCardSurface = hexToRgb('#141922');
+    const nestedQuoteSurface = hexToRgb('#2B313F');
+
+    const text1 = hexToRgb(dark.vars['--bui-text-1']!);
+    const text2 = hexToRgb(dark.vars['--bui-text-2']!);
+    const text3 = hexToRgb(dark.vars['--bui-text-3']!);
+
+    expect(wcagContrastRatio(text1, darkCardSurface)).toBeGreaterThanOrEqual(12);
+    expect(wcagContrastRatio(text2, nestedQuoteSurface)).toBeGreaterThanOrEqual(7.0);
+    expect(wcagContrastRatio(text3, nestedQuoteSurface)).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 async function readRepoFile(relPath: string): Promise<string> {

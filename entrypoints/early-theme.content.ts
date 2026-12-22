@@ -4,6 +4,7 @@ import {
   EARLY_STATE_STORAGE_KEY,
   serializeEarlyState,
 } from '../src/theme/early-state';
+import { installShadowEditableKeyGuard } from '../src/utils/dom';
 
 const SETTINGS_STORAGE_KEY = 'bui:settings-v1';
 
@@ -15,7 +16,12 @@ export default defineContentScript({
     '*://search.bilibili.com/*',
   ],
   runAt: 'document_start',
-  main() {
+  main(ctx) {
+    const uninstallKeyGuard = installShadowEditableKeyGuard(window);
+    ctx.onInvalidated(() => {
+      uninstallKeyGuard();
+    });
+
     let raw: string | null = null;
     try {
       raw = window.localStorage.getItem(EARLY_STATE_STORAGE_KEY);

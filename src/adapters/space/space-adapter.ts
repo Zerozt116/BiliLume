@@ -6,7 +6,7 @@ const MASTERPIECE_SECTION_SELECTOR =
 const MASTERPIECE_HEADING_RE = /^代表作(?:\s*[·•(（]?\s*\d+\s*[)）]?)?$/;
 const SPACE_DATE_TEXT_RE =
   /(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\b\d{1,2}-\d{1,2}\b|\d{1,2}月\d{1,2}日|\d+\s*(?:秒|分钟|小时|天|周|个月|年)前|刚刚|昨天|前天)/;
-const CARD_DATE_SKIP_SELECTOR = `.bili-video-card__cover, .bili-video-card__image, .bili-video-card__image--wrap, a.cover, .bili-video-card__stats, [class*="duration"], .bili-video-card__title, .bili-video-card__info--tit, a.title, h1, h2, h3, h4, [${SPACE_INJECTED_DATE_ATTR}]`;
+const CARD_DATE_SKIP_SELECTOR = `.bili-video-card__cover, .bili-video-card__image, .bili-video-card__image--wrap, a.cover, .bili-video-card__stats, [class*="duration"], .bili-video-card__title, .bili-video-card__info--tit, .bili-video-card__desc, [class*="desc"], a.title, h1, h2, h3, h4, [${SPACE_INJECTED_DATE_ATTR}]`;
 
 const SPACE_TAG_ATTRS = [
   'data-bui-space-banner',
@@ -17,9 +17,9 @@ const SPACE_TAG_ATTRS = [
 ] as const;
 
 const SECONDARY_BTN_LABEL_RE =
-  /^(视角|访客视角|视角切换|换肤|个性装扮|装扮|空间设置|发消息|充电|为TA充电|包月充电|已关注|互相关注|特别关注|更多)$/;
+  /^(视角|访客视角|视角切换|换肤|个性装扮|装扮|空间设置|发消息|充电|为TA充电|包月充电|已关注|互相关注|已互粉|悄悄关注|特别关注|更多)$/;
 const VIEW_MODE_LABEL_RE = /^(视角|访客视角)\s*[：:]\s*\S+/;
-const FOLLOWED_LABEL_RE = /^(≡\s*)?(已关注|互相关注|特别关注)(\s*\d[\d.,]*\s*[万亿]?)?$/;
+const FOLLOWED_LABEL_RE = /^(≡\s*)?(已关注|互相关注|已互粉|悄悄关注|特别关注)(\s*\d[\d.,]*\s*[万亿]?)?$/;
 const UNFOLLOWED_FOLLOW_RE = /^(\+?\s*关注)(\s*\d[\d.,]*\s*[万亿]?)?$/;
 const CONTENT_EXCLUDE_SELECTOR =
   '.space-main, #page-index, #page-video, #page-fav, #page-series-index, [data-bui-space-navbar="true"], [data-bui-space-grid="true"], .bili-video-card, .bili-dyn-item, .nav-bar, #navigator';
@@ -240,19 +240,22 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
         ? seed
         : seed.parentElement;
 
-    while (row && row.children.length === 1 && !isUnsafeButtonContainer(row, root)) {
+    while (
+      row &&
+      getNonMenuElementChildren(row).length <= 1 &&
+      !isUnsafeButtonContainer(row, root)
+    ) {
       row = row.parentElement;
     }
     if (!row || isUnsafeButtonContainer(row, root)) continue;
     if (row.closest(CONTENT_EXCLUDE_SELECTOR)) continue;
-    if (row.children.length < 2 || row.children.length > 6) continue;
+    const controls = getNonMenuElementChildren(row);
+    if (controls.length < 2 || controls.length > 6) continue;
 
     const rowText = getCleanButtonLabel(row);
     if (!/(关注|发消息|充电|视角|换肤)/.test(rowText)) continue;
 
-    for (const rawChild of Array.from(row.children)) {
-      if (!(rawChild instanceof HTMLElement)) continue;
-      if (rawChild.matches(POPOVER_MENU_SELECTOR)) continue;
+    for (const rawChild of controls) {
       if (isUnsafeButtonContainer(rawChild, root)) continue;
       if (rawChild.hasAttribute('data-bui-space-btn') || rawChild.querySelector('[data-bui-space-btn]')) {
         continue;
@@ -510,8 +513,10 @@ export function createSpaceMasterpieceDateHydrator(
 
     // Remove stale injected dates when Vue recycles card DOM nodes across UP SPA transitions
     doc.querySelectorAll<HTMLElement>(`[${SPACE_INJECTED_DATE_ATTR}]`).forEach((injectedEl) => {
-      const ownerCard =
-        injectedEl.closest<HTMLElement>('.bili-video-card, .small-item') ?? injectedEl.parentElement;
+      let ownerCard: HTMLElement | null = injectedEl.parentElement;
+      while (ownerCard && !targetMap.has(ownerCard)) {
+        ownerCard = ownerCard.parentElement;
+      }
       const expectedBvid = ownerCard ? targetMap.get(ownerCard) : undefined;
       if (!expectedBvid || injectedEl.dataset.buiBvid !== expectedBvid) {
         injectedEl.remove();
@@ -658,6 +663,15 @@ export function untagSpaceDomStructure(doc: Document): void {
   }
 }
 
+export function clearSpaceDomTags(doc: Document = document): void {
+  removeSpaceInjectedDates(doc);
+  for (const attr of SPACE_TAG_ATTRS) {
+    doc.querySelectorAll(`[${attr}]`).forEach((el) => {
+      el.removeAttribute(attr);
+    });
+  }
+}
+
 /**
  * Generates scoped CSS for space.bilibili.com compact frosted-glass layout,
  * sticky 68px navbar offset, 4/5-column video grid, and dark-mode modal/popover fixes.
@@ -736,6 +750,17 @@ ${S} [data-bui-space-hero="true"] [data-bui-space-banner="true"] {
   max-height: none !important;
 }
 
+${S} [data-bui-space-banner="true"]:not([data-bui-space-hero="true"]):not([data-bui-space-hero="true"] *):has([data-bui-space-btn]) {
+  position: relative !important;
+  z-index: 6 !important;
+  min-height: 44px !important;
+}
+
+${S} [data-bui-space-hero="true"]:is(:hover, :focus-within),
+${S} [data-bui-space-banner="true"]:is(:hover, :focus-within) {
+  z-index: 45 !important;
+}
+
 ${S} :not(html):not(body):not(#app):not(.s-space):not(.space-main):not(.wrapper):has(> [data-bui-space-hero="true"], > [data-bui-space-navbar="true"]) {
   width: 100% !important;
   max-width: none !important;
@@ -756,8 +781,8 @@ ${S} [data-bui-space-hero="true"] {
   border-radius: 18px !important;
   background: var(--bui-glass-bg) !important;
   background-image: none !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   color: var(--bui-text-1) !important;
@@ -983,8 +1008,8 @@ ${S} [data-bui-space-navbar="true"] {
   padding: 6px 16px !important;
   border-radius: 999px !important;
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   box-sizing: border-box !important;
@@ -1026,6 +1051,24 @@ ${S} [data-bui-space-navbar="true"] .vui_tabs--nav-item-active {
 ${S} [data-bui-space-navbar="true"] .n-cursor,
 ${S} [data-bui-space-navbar="true"] .vui_tabs--nav-slider {
   background-color: var(--bui-accent) !important;
+}
+
+${S} [data-bui-space-navbar="true"] .n-statistics .n-data-v,
+${S} [data-bui-space-navbar="true"] [class*="statistics"] [class*="num"],
+${S} [data-bui-space-navbar="true"] [class*="statistics"] [class*="val"] {
+  color: var(--bui-text-1) !important;
+}
+
+${S} [data-bui-space-navbar="true"] .n-statistics .n-data-k,
+${S} [data-bui-space-navbar="true"] [class*="statistics"] [class*="name"],
+${S} [data-bui-space-navbar="true"] [class*="statistics"] [class*="label"] {
+  color: var(--bui-text-3) !important;
+}
+
+${S} .section-title,
+${S} .sub-title,
+${S} [class*="section-title"] {
+  color: var(--bui-text-1) !important;
 }
 
 /* ===== 3. FIRST-SCREEN 4/5-COLUMN FROSTED VIDEO GRID ===== */
@@ -1105,8 +1148,8 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
   flex-direction: column !important;
   border-radius: 16px !important;
   background: var(--bui-glass-bg) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   box-sizing: border-box !important;
@@ -1114,7 +1157,7 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
 }
 
 ${S} [data-bui-space-grid="true"] .bili-video-card .bili-video-card__wrap,
-${S} [data-bui-space-grid="true"] .bili-video-card .__scale-wrap {
+${S} [data-bui-space-grid="true"] .bili-video-card .__scale-wrap:not(.bili-video-card__image *):not(.bili-video-card__cover *) {
   position: relative !important;
   top: auto !important;
   left: auto !important;
@@ -1211,8 +1254,8 @@ ${S} .fav-dialog,
 ${S} .vui_popover-content,
 ${S} [role="dialog"] {
   background: var(--bui-glass-bg-elevated) !important;
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
+  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   border: 1px solid var(--bui-glass-border) !important;
   border-radius: 18px !important;
   color: var(--bui-text-1) !important;

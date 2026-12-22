@@ -129,6 +129,60 @@ export function applyEarlyStateToDocument(
     styleEl.id = EARLY_STYLE_ELEMENT_ID;
     (doc.head || html).appendChild(styleEl);
   }
-  styleEl.textContent = snapshot.hostCss;
+  if (styleEl.textContent !== snapshot.hostCss) {
+    styleEl.textContent = snapshot.hostCss;
+  }
   return true;
+}
+
+/**
+ * Applies validated live BiliUiSettings directly to the host document in a single
+ * buildHostThemeCss pass and returns the compact early-state snapshot string.
+ */
+export function applyLiveSettingsToDocument(
+  doc: Document,
+  urlStr: string,
+  settings: BiliUiSettings,
+  systemPrefersDark = false,
+): { active: boolean; snapshot: string } {
+  const hostCss = buildHostThemeCss(settings, systemPrefersDark);
+  const snapshotObj: EarlyStateSnapshot = {
+    enabled: settings.enabled,
+    mode: settings.theme.mode,
+    theme: pickEarlyTheme(settings.theme),
+    pageToggles: { ...settings.pageToggles },
+    hostCss,
+  };
+  const snapshot = JSON.stringify(snapshotObj);
+
+  const pageId = resolveBiliPage(urlStr);
+  if (!pageId) {
+    clearDocumentTheme(doc);
+    return { active: false, snapshot };
+  }
+
+  const { active } = isPageEnabled(urlStr, {
+    enabled: settings.enabled,
+    pageToggles: settings.pageToggles,
+  });
+  if (!active) {
+    clearDocumentTheme(doc);
+    return { active: false, snapshot };
+  }
+
+  const html = doc.documentElement;
+  html.dataset.buiActive = 'true';
+  html.dataset.buiPage = pageId;
+  html.dataset.buiTheme = resolveColorMode(settings.theme.mode, systemPrefersDark);
+
+  let styleEl = doc.getElementById(EARLY_STYLE_ELEMENT_ID) as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = doc.createElement('style');
+    styleEl.id = EARLY_STYLE_ELEMENT_ID;
+    (doc.head || html).appendChild(styleEl);
+  }
+  if (styleEl.textContent !== hostCss) {
+    styleEl.textContent = hostCss;
+  }
+  return { active: true, snapshot };
 }

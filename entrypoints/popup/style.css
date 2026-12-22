@@ -1,14 +1,17 @@
+@import '../../src/styles/cult-shadow-base.css';
+
 :root {
   color-scheme: light dark;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 body {
+  margin: 0;
   width: 326px;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif;
   background: var(--bui-bg-canvas, #f3f5fb);
@@ -60,35 +63,6 @@ body {
   color: var(--bui-text-2, #525a6b);
 }
 
-.popup-seg {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  padding: 3px;
-  border-radius: 10px;
-  background: rgba(128, 128, 128, 0.12);
-}
-
-.popup-seg button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  color: var(--bui-text-2, #525a6b);
-  font-size: 12px;
-  padding: 5px 6px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.popup-seg button.is-active {
-  background: var(--bui-accent, #fb7299);
-  color: var(--bui-accent-fg, #ffffff);
-  font-weight: 600;
-}
-
 .popup-swatches {
   display: flex;
   align-items: center;
@@ -137,6 +111,14 @@ body {
   outline: none;
 }
 
+.popup-hex:focus {
+  border-color: var(--bui-accent, #fb7299);
+}
+
+.popup-hex.is-invalid {
+  border-color: #ef4444;
+}
+
 .popup-pages {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -151,37 +133,4 @@ body {
   border-radius: 10px;
   border: 1px solid var(--bui-divider, rgba(15, 23, 42, 0.08));
   font-size: 12px;
-}
-
-.popup-toggle {
-  position: relative;
-  width: 36px;
-  height: 20px;
-  border-radius: 999px;
-  border: none;
-  background: rgba(128, 128, 128, 0.3);
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  transition: background 0.15s ease;
-}
-
-.popup-toggle.is-on {
-  background: var(--bui-accent, #fb7299);
-}
-
-.popup-toggle::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #ffffff;
-  transition: transform 0.15s ease;
-}
-
-.popup-toggle.is-on::after {
-  transform: translateX(16px);
 }
