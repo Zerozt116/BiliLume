@@ -202,15 +202,17 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     expect(schedBtn.hasAttribute('data-bui-moments-pub-btn')).toBe(false);
   });
 
-  it('tags .bili-topic-search trigger pill inside .bili-topic-selector without wrapping outer row or dropdown items', () => {
+  it('treats .bili-topic-search as an atomic pill, supports bare text next to icon div, skips hidden topic search, and geometry-gates open popovers', () => {
     document.body.innerHTML = `
       <div class="bili-dyn-publishing">
         <div class="bili-dyn-publishing__topic" id="outer-topic-row">
           <div class="bili-topic-selector" id="topic-selector">
             <div class="bili-topic-search" id="topic-search">
-              <div class="bili-topic-search__trigger" id="topic-trigger">
-                <svg></svg><span>选择话题</span>
+              <div class="bili-topic-search__popover" id="inner-popover-wrap">
+                <svg></svg>
+                <input type="text" id="collapsed-input" style="display: none" />
               </div>
+              <div class="bili-topic-search__body" id="inner-body">选择话题</div>
               <div class="bili-topic-search__panel" id="topic-panel">
                 <div class="bili-topic-search__item" id="dropdown-item">#AI IN ALL!</div>
               </div>
@@ -221,23 +223,42 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
       </div>
     `;
 
+    // Closed / relative 24x24 inner popover must NOT be tagged as open popover; open 260x220 absolute panel MUST be tagged
+    const innerPopover = document.getElementById('inner-popover-wrap') as HTMLElement;
+    innerPopover.style.position = 'relative';
+    innerPopover.getBoundingClientRect = () =>
+      ({ width: 24, height: 24, top: 0, left: 0, right: 24, bottom: 24, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    const openPanel = document.getElementById('topic-panel') as HTMLElement;
+    openPanel.style.position = 'absolute';
+    openPanel.getBoundingClientRect = () =>
+      ({ width: 260, height: 220, top: 32, left: 0, right: 260, bottom: 252, x: 0, y: 32, toJSON: () => ({}) }) as DOMRect;
+
     tagMomentsDomStructure(document);
-    expect(document.getElementById('topic-trigger')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
-    expect(document.getElementById('topic-search')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    // Atomic .bili-topic-search itself is the pill — never split into topic-row + inner child
+    expect(document.getElementById('topic-search')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('topic-search')?.hasAttribute('data-bui-moments-topic-row')).toBe(false);
     expect(document.getElementById('topic-selector')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
     expect(document.getElementById('outer-topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
-    expect(document.getElementById('topic-search')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
-    expect(document.getElementById('topic-selector')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(innerPopover.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(innerPopover.hasAttribute('data-bui-moments-popover')).toBe(false);
+    expect(document.getElementById('inner-body')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(document.getElementById('collapsed-input')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
     expect(document.getElementById('empty-sibling')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
     expect(document.getElementById('dropdown-item')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(openPanel.getAttribute('data-bui-moments-popover')).toBe('true');
 
-    // Sibling-div structure: <div class="icon"><svg/></div> + <div class="text">选择话题</div>
+    clearMomentsItemTags(document);
+    expect(openPanel.hasAttribute('data-bui-moments-popover')).toBe(false);
+
+    // Bare text node next to child icon <div> + hidden .bili-topic-search skipped when topic chip is selected
     document.body.innerHTML = `
       <div class="bili-dyn-publishing">
         <div class="bili-topic-selector" id="selector-2">
-          <div class="bili-topic-search" id="search-2">
-            <div class="bili-topic-search__icon"><svg></svg></div>
-            <div class="bili-topic-search__text">选择话题</div>
+          <div class="bili-topic-search" id="hidden-search" style="display: none">选择话题</div>
+          <div class="topic-btn" id="bare-text-pill">
+            <div class="icon"><svg></svg></div>
+            选择话题
           </div>
           <div class="empty-slot" id="empty-2"></div>
         </div>
@@ -245,30 +266,10 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     `;
 
     tagMomentsDomStructure(document);
-    expect(document.getElementById('search-2')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('hidden-search')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(document.getElementById('bare-text-pill')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
     expect(document.getElementById('selector-2')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
     expect(document.getElementById('empty-2')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
-
-    // Inline search input mode when user clicks "# 选择话题"
-    document.body.innerHTML = `
-      <div class="bili-dyn-publishing">
-        <div class="bili-topic-selector" id="selector-3">
-          <div class="bili-topic-search" id="search-3">
-            <div class="bili-topic-search__input" id="input-pill">
-              <i class="bili-icon-hash"></i>
-              <input type="text" placeholder="搜索话题" />
-            </div>
-          </div>
-          <div class="empty-slot" id="empty-3"></div>
-        </div>
-      </div>
-    `;
-
-    tagMomentsDomStructure(document);
-    expect(document.getElementById('input-pill')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
-    expect(document.getElementById('search-3')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
-    expect(document.getElementById('selector-3')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
-    expect(document.getElementById('empty-3')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
   });
 
   it('reads active native moments tab label for video-only sync', () => {
@@ -373,10 +374,12 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-topic');
     expect(css).toContain('.dyn-card-opus__title');
     expect(css).toContain('[data-bui-moments-topic-pill="true"]');
+    expect(css).toContain('[data-bui-moments-popover="true"]');
     expect(css).toContain('.bili-dyn-publishing__topic:empty');
     expect(css).toContain('.bili-topic-selector:has(> div, > button, > a)');
-    expect(css).toContain('.bili-topic-search__panel');
     expect(css).not.toContain('.emoji-box, .bili-topic-search,');
+    expect(css).not.toContain('.bili-topic-search__panel');
+    expect(css).not.toContain('[class*="topic-panel"]');
     expect(css).not.toContain(':not([class*="search"])');
     expect(css).toContain('[data-bui-moments-pub-btn="true"]');
     expect(css).toContain('[data-bui-moments-expand="true"]');

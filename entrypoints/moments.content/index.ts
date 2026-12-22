@@ -38,6 +38,7 @@ export default defineContentScript({
     let pendingCommentsShadow = false;
     let commentsShadowTimer: number | null = null;
     let commentsShadowLateTimer: number | null = null;
+    let popoverTagTimer: number | null = null;
     let commentsRafId: number | null = null;
     let lastCommentsHoverAt = 0;
     let rafId: number | null = null;
@@ -76,6 +77,22 @@ export default defineContentScript({
       if (label) {
         state.nativeTabLabel = label;
       }
+    };
+
+    const onPopoverTriggerInteraction = (e: Event) => {
+      if (!momentsActive || momentsNativePeek) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target?.closest('.bili-dyn-publishing, .bili-dyn-item')) return;
+      scheduleTag(false);
+      if (popoverTagTimer !== null) {
+        window.clearTimeout(popoverTagTimer);
+      }
+      popoverTagTimer = window.setTimeout(() => {
+        popoverTagTimer = null;
+        if (momentsActive && !momentsNativePeek) {
+          scheduleTag(false);
+        }
+      }, 80);
     };
 
     const scheduleCommentsShadowPass = (commentsHost: Element, includeDelayed = true) => {
@@ -164,6 +181,8 @@ export default defineContentScript({
         domObserver.observe(document.body, { childList: true, subtree: true });
       }
       document.addEventListener('click', onNativeTabClick, true);
+      document.addEventListener('click', onPopoverTriggerInteraction, true);
+      document.addEventListener('focusin', onPopoverTriggerInteraction, true);
       document.addEventListener('click', onCommentsInteraction, true);
       document.addEventListener('focusin', onCommentsInteraction, true);
       document.addEventListener('pointerover', onCommentsPointerOver, true);
@@ -174,6 +193,8 @@ export default defineContentScript({
       if (observerConnected) {
         domObserver.disconnect();
         document.removeEventListener('click', onNativeTabClick, true);
+        document.removeEventListener('click', onPopoverTriggerInteraction, true);
+        document.removeEventListener('focusin', onPopoverTriggerInteraction, true);
         document.removeEventListener('click', onCommentsInteraction, true);
         document.removeEventListener('focusin', onCommentsInteraction, true);
         document.removeEventListener('pointerover', onCommentsPointerOver, true);
@@ -190,6 +211,10 @@ export default defineContentScript({
       if (commentsShadowLateTimer !== null) {
         window.clearTimeout(commentsShadowLateTimer);
         commentsShadowLateTimer = null;
+      }
+      if (popoverTagTimer !== null) {
+        window.clearTimeout(popoverTagTimer);
+        popoverTagTimer = null;
       }
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);

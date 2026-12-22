@@ -10,8 +10,12 @@ const VIDEO_DYNAMIC_SELECTOR =
   '.bili-dyn-card-video, .bili-dyn-card-pgc, a[href*="/video/"], a[href*="/bangumi/play/"]';
 const AD_DYNAMIC_SELECTOR =
   '.bili-dyn-ads, [class*="dyn-ad"], a[href*="cm.bilibili.com"], .bili-dyn-item__ornament--ad';
-const COMPOSER_POPOVER_SELECTOR =
-  '[class*="panel"], [class*="popover"], [class*="popup"], [class*="dropdown"], [class*="picker"], .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-box, [class*="topic-search__list"], [class*="topic-search__result"], [class*="topic-search__suggest"], [class*="topic-search__body"], [class*="topic-search__content"], [class*="topic-search__menu"], [role="menu"], [role="listbox"], [role="dialog"]';
+const EXPLICIT_FLOATING_POPOVER_SELECTOR =
+  '[data-bui-moments-popover="true"], .vui_popover-content, .bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-at-popup, .bili-dyn-at-panel, [role="menu"], [role="listbox"], [role="dialog"]';
+const POTENTIAL_POPOVER_CANDIDATE_SELECTOR =
+  '.bili-topic-search__panel, .bili-topic-search__popover, .bili-topic-search__popup, .bili-topic-search__dropdown, .bili-topic-search__menu, .bili-topic-search__list, .bili-dyn-topic-panel, .bili-topic-selector__panel, [class*="topic-panel"], .bili-at-popup, .bili-dyn-at-panel, .bili-emoji-picker, .emoji-panel';
+const PANEL_ONLY_POPOVER_SELECTOR =
+  '.bili-topic-search__panel, .bili-topic-search__list, .bili-topic-search__menu, .bili-topic-search__dropdown, .bili-dyn-topic-panel, .bili-topic-selector__panel';
 const COMPOSER_BODY_EXCLUDE_SELECTOR =
   '.bili-rich-textarea, [contenteditable], .bili-dyn-publishing__title, .bili-dyn-publishing__input, .bili-dyn-publishing__footer, .bili-dyn-publishing__tools';
 const COMPOSER_ROW_STOP_SELECTOR =
@@ -37,17 +41,72 @@ export function isMomentsDetailRoute(urlStr: string): boolean {
   }
 }
 
-function getNonPopoverElementChildren(el: HTMLElement): HTMLElement[] {
+function isElementHidden(el: HTMLElement, stopAt?: HTMLElement | null): boolean {
+  const win = el.ownerDocument?.defaultView;
+  let cur: HTMLElement | null = el;
+  while (cur) {
+    if (cur.hidden || cur.style.display === 'none' || cur.style.visibility === 'hidden') {
+      return true;
+    }
+    if (win) {
+      const style = win.getComputedStyle(cur);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return true;
+      }
+    }
+    if (cur === stopAt) break;
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function isFloatingPopoverNode(el: HTMLElement, composer?: HTMLElement): boolean {
+  if (el.matches(EXPLICIT_FLOATING_POPOVER_SELECTOR)) return true;
+  const win = el.ownerDocument?.defaultView;
+  if (win) {
+    const style = win.getComputedStyle(el);
+    if (style.position === 'absolute' || style.position === 'fixed') {
+      if (style.display === 'none' || style.visibility === 'hidden') return true;
+      const rect = el.getBoundingClientRect();
+      if (rect.height >= 56 || rect.width >= 220) return true;
+    }
+  }
+  if (el.matches(PANEL_ONLY_POPOVER_SELECTOR)) {
+    if (isElementHidden(el, composer ?? el.ownerDocument?.body)) return true;
+    const composerWidth = composer ? composer.getBoundingClientRect().width : 0;
+    if (composerWidth === 0 && !(el.textContent ?? '').includes('选择话题')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isInsideFloatingPopover(el: HTMLElement, composer: HTMLElement): boolean {
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== composer) {
+    if (isFloatingPopoverNode(cur, composer)) return true;
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function getNonPopoverElementChildren(el: HTMLElement, composer?: HTMLElement): HTMLElement[] {
   return Array.from(el.children).filter(
     (child): child is HTMLElement =>
-      child instanceof HTMLElement && !child.matches(COMPOSER_POPOVER_SELECTOR),
+      child instanceof HTMLElement &&
+      !isFloatingPopoverNode(child, composer) &&
+      !isElementHidden(child, el),
   );
 }
 
-function resolveComposerPill(el: HTMLElement): HTMLElement {
+function resolveComposerPill(el: HTMLElement, composer?: HTMLElement): HTMLElement {
   let target = el;
   for (let depth = 0; depth < 4; depth++) {
-    const children = getNonPopoverElementChildren(target);
+    const hasDirectText = Array.from(target.childNodes).some(
+      (n) => n.nodeType === Node.TEXT_NODE && Boolean((n.nodeValue ?? '').trim()),
+    );
+    if (hasDirectText) break;
+    const children = getNonPopoverElementChildren(target, composer);
     if (children.length !== 1) break;
     const child = children[0];
     if (!child) break;
@@ -59,7 +118,7 @@ function resolveComposerPill(el: HTMLElement): HTMLElement {
   return target;
 }
 
-function getNonPopoverText(el: HTMLElement): string {
+function getNonPopoverText(el: HTMLElement, composer?: HTMLElement): string {
   let out = '';
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -67,7 +126,7 @@ function getNonPopoverText(el: HTMLElement): string {
       return;
     }
     if (!(node instanceof HTMLElement)) return;
-    if (node !== el && node.matches(COMPOSER_POPOVER_SELECTOR)) return;
+    if (node !== el && (isFloatingPopoverNode(node, composer) || isElementHidden(node, el))) return;
     for (const child of Array.from(node.childNodes)) {
       walk(child);
     }
@@ -76,44 +135,77 @@ function getNonPopoverText(el: HTMLElement): string {
   return out.replace(/\s+/g, '');
 }
 
-function isNonEmptyPillPart(el: HTMLElement): boolean {
-  if (getNonPopoverText(el).length > 0) return true;
+function isNonEmptyPillPart(el: HTMLElement, composer?: HTMLElement): boolean {
+  if (getNonPopoverText(el, composer).length > 0) return true;
   if (el.matches('svg, img, input, i[class]')) return true;
   return Boolean(el.querySelector('svg, img, input, i[class]'));
 }
 
-function isPillAccessorySibling(el: HTMLElement): boolean {
-  if (!isNonEmptyPillPart(el)) return false;
-  const text = getNonPopoverText(el);
+function isPillAccessorySibling(el: HTMLElement, composer?: HTMLElement): boolean {
+  if (!isNonEmptyPillPart(el, composer)) return false;
+  const text = getNonPopoverText(el, composer);
   return text.length === 0 || text === '#' || CLOSE_GLYPH_RE.test(text);
 }
 
-function liftToPillContainer(node: HTMLElement, composer: HTMLElement): HTMLElement {
-  const cleanText = getNonPopoverText(node);
+function liftToPillContainer(
+  node: HTMLElement,
+  composer: HTMLElement,
+  composerWidth: number,
+): HTMLElement {
+  const cleanText = getNonPopoverText(node, composer);
   let cur: HTMLElement = node;
   while (cur.parentElement && cur.parentElement !== composer) {
     const parent = cur.parentElement;
-    if (parent.matches(COMPOSER_ROW_STOP_SELECTOR) || parent.matches(COMPOSER_POPOVER_SELECTOR)) {
+    if (parent.matches(COMPOSER_ROW_STOP_SELECTOR) || isFloatingPopoverNode(parent, composer)) {
       break;
     }
-    const siblings = getNonPopoverElementChildren(parent);
+    if (composerWidth > 0) {
+      const parentWidth = parent.getBoundingClientRect().width;
+      if (parentWidth > composerWidth * 0.65) break;
+    }
+    const siblings = getNonPopoverElementChildren(parent, composer);
     const otherSiblingsValid = siblings.every(
-      (sib) => sib === cur || isPillAccessorySibling(sib),
+      (sib) => sib === cur || isPillAccessorySibling(sib, composer),
     );
     if (!otherSiblingsValid) break;
 
     const curTag = cur.tagName.toUpperCase();
     const isBox = curTag === 'DIV' || curTag === 'BUTTON' || curTag === 'A';
-    if (isBox && siblings.length <= 1) break;
+    if (isBox && siblings.length <= 1 && !parent.classList.contains('bili-topic-search')) break;
 
-    const parentText = getNonPopoverText(parent);
+    const parentText = getNonPopoverText(parent, composer);
     if (cleanText.length > 0 && parentText !== cleanText && !parentText.includes(cleanText)) {
       break;
     }
-    if (parentText.length > cleanText.length + 4) break;
+    if (parentText.length > Math.max(cleanText.length, 4) + 4) break;
     cur = parent;
   }
-  return resolveComposerPill(cur);
+  return resolveComposerPill(cur, composer);
+}
+
+function tagMomentsOpenPopovers(doc: Document): void {
+  const win = doc.defaultView;
+  const openPopovers = new Set<HTMLElement>();
+  if (win) {
+    const candidates = doc.querySelectorAll<HTMLElement>(POTENTIAL_POPOVER_CANDIDATE_SELECTOR);
+    for (const el of Array.from(candidates)) {
+      if (el.hidden || el.style.display === 'none' || el.style.visibility === 'hidden') continue;
+      const style = win.getComputedStyle(el);
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        Number.parseFloat(style.opacity || '1') <= 0.05
+      ) {
+        continue;
+      }
+      if (style.position !== 'absolute' && style.position !== 'fixed') continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width >= 120 && rect.height >= 60) {
+        openPopovers.add(el);
+      }
+    }
+  }
+  syncBooleanDataAttr(doc, 'data-bui-moments-popover', openPopovers);
 }
 
 function syncBooleanDataAttr(
@@ -141,52 +233,94 @@ function syncBooleanDataAttr(
 function tagMomentsComposerControls(doc: Document): void {
   const composers = doc.querySelectorAll<HTMLElement>('.bili-dyn-publishing');
   for (const composer of Array.from(composers)) {
-    // 1. Topic trigger pill ("选择话题", active inline search input, or selected topic chip) — non-empty & diffed
-    const topicCandidates = composer.querySelectorAll<HTMLElement>('div, button, a, span, input');
+    const composerWidth = composer.getBoundingClientRect().width;
     const taggedPills = new Set<HTMLElement>();
     const taggedRows = new Set<HTMLElement>();
 
-    for (const el of Array.from(topicCandidates)) {
-      if (el.closest(COMPOSER_POPOVER_SELECTOR) || el.closest(COMPOSER_BODY_EXCLUDE_SELECTOR)) {
-        continue;
-      }
-      const isTopicInput =
-        el.tagName.toUpperCase() === 'INPUT' &&
-        !['checkbox', 'radio', 'hidden', 'file'].includes((el as HTMLInputElement).type);
-      const insideTopicZone = Boolean(
-        el.closest('.bili-dyn-publishing__topic, .bili-topic-selector, .bili-topic-search, [class*="topic"]'),
-      );
-
-      if (isTopicInput) {
-        if (!insideTopicZone) continue;
-      } else {
-        if (el.querySelector('div, button, a')) continue;
-        if (el.matches('[class*="close"], [class*="clear"], [class*="del"]')) continue;
-        const cleanText = getNonPopoverText(el);
-        if (!cleanText || cleanText.length > 40 || CLOSE_GLYPH_RE.test(cleanText)) continue;
-        const matchesTopicText = cleanText.includes('选择话题') || /^#\S+/.test(cleanText);
-        if (!matchesTopicText && !insideTopicZone) continue;
-      }
-
-      const pill = liftToPillContainer(el, composer);
-      if (!isNonEmptyPillPart(pill)) continue;
-      // Skip if an already-collected ancestor pill contains this candidate
-      let coveredByAncestor = false;
+    const registerPill = (pill: HTMLElement): void => {
+      if (!isNonEmptyPillPart(pill, composer)) return;
       for (const existing of taggedPills) {
-        if (existing === pill || existing.contains(pill)) {
-          coveredByAncestor = true;
-          break;
-        }
+        if (existing === pill || existing.contains(pill)) return;
       }
-      if (coveredByAncestor) continue;
-
-      // Remove any previously collected descendant pills so they don't later mark `pill` as a row
       for (const existing of Array.from(taggedPills)) {
         if (pill.contains(existing)) {
           taggedPills.delete(existing);
         }
       }
       taggedPills.add(pill);
+    };
+
+    // 1A. Treat visible compact .bili-topic-search as an atomic pill unit (never split its internal icon/input children)
+    const topicSearches = composer.querySelectorAll<HTMLElement>('.bili-topic-search');
+    for (const ts of Array.from(topicSearches)) {
+      if (isElementHidden(ts, composer) || ts.closest(COMPOSER_BODY_EXCLUDE_SELECTOR)) continue;
+      if (isInsideFloatingPopover(ts, composer)) continue;
+      const rect = ts.getBoundingClientRect();
+      if (composerWidth > 0 && (rect.width > composerWidth * 0.65 || rect.height > 48)) {
+        continue;
+      }
+      registerPill(ts);
+    }
+
+    // 1B. Discover other topic launchers / selected topic chips ("#话题 ×") via Text nodes (supports bare text next to icon <div>)
+    const walker = doc.createTreeWalker(composer, NodeFilter.SHOW_TEXT);
+    let textNode = walker.nextNode();
+    while (textNode) {
+      const nodeText = (textNode.nodeValue ?? '').replace(/\s+/g, '');
+      const el = textNode.parentElement;
+      textNode = walker.nextNode();
+      if (!nodeText || nodeText.length > 40 || CLOSE_GLYPH_RE.test(nodeText) || nodeText === '#') {
+        continue;
+      }
+      if (!el || el === composer) continue;
+      if (el.closest(COMPOSER_BODY_EXCLUDE_SELECTOR)) continue;
+      if (isElementHidden(el, composer) || isInsideFloatingPopover(el, composer)) continue;
+      let alreadyCovered = false;
+      for (const existing of taggedPills) {
+        if (existing === el || existing.contains(el)) {
+          alreadyCovered = true;
+          break;
+        }
+      }
+      if (alreadyCovered) continue;
+      if (el.matches('[class*="close"], [class*="clear"], [class*="del"]')) continue;
+
+      const cleanText = getNonPopoverText(el, composer);
+      if (!cleanText || cleanText.length > 40 || CLOSE_GLYPH_RE.test(cleanText) || cleanText === '#') {
+        continue;
+      }
+      const matchesTopicText =
+        nodeText.includes('选择话题') ||
+        /^#\S+/.test(nodeText) ||
+        cleanText.includes('选择话题') ||
+        /^#\S+/.test(cleanText);
+      const insideTopicZone = Boolean(
+        el.closest('.bili-dyn-publishing__topic, .bili-topic-selector, [class*="topic"]'),
+      );
+      if (!matchesTopicText && !insideTopicZone) continue;
+
+      const pill = liftToPillContainer(el, composer, composerWidth);
+      registerPill(pill);
+    }
+
+    // 1C. Support visible inline topic search <input> when not already covered by an atomic .bili-topic-search pill
+    const topicInputs = composer.querySelectorAll<HTMLInputElement>(
+      '.bili-dyn-publishing__topic input, .bili-topic-selector input',
+    );
+    for (const input of Array.from(topicInputs)) {
+      if (['checkbox', 'radio', 'hidden', 'file'].includes(input.type)) continue;
+      if (input.closest(COMPOSER_BODY_EXCLUDE_SELECTOR)) continue;
+      if (isElementHidden(input, composer) || isInsideFloatingPopover(input, composer)) continue;
+      let alreadyCovered = false;
+      for (const existing of taggedPills) {
+        if (existing.contains(input)) {
+          alreadyCovered = true;
+          break;
+        }
+      }
+      if (alreadyCovered) continue;
+      const pill = liftToPillContainer(input, composer, composerWidth);
+      registerPill(pill);
     }
 
     for (const pill of taggedPills) {
@@ -209,14 +343,14 @@ function tagMomentsComposerControls(doc: Document): void {
       'button, [role="button"], .bili-button, [class*="pub"], [class*="submit"]',
     );
     for (const candidate of Array.from(candidates)) {
-      if (candidate.closest(COMPOSER_POPOVER_SELECTOR)) continue;
+      if (isInsideFloatingPopover(candidate, composer)) continue;
       if (taggedRows.has(candidate) || taggedPills.has(candidate)) continue;
       if (candidate.closest('[data-bui-moments-topic-row], [data-bui-moments-topic-pill]')) {
         continue;
       }
       const text = (candidate.textContent ?? '').replace(/\s+/g, '');
       if (!PUBLISH_LABEL_RE.test(text)) continue;
-      const btn = resolveComposerPill(candidate);
+      const btn = resolveComposerPill(candidate, composer);
       if (!PUBLISH_LABEL_RE.test((btn.textContent ?? '').replace(/\s+/g, ''))) continue;
       nextPubBtns.add(btn);
       if (candidate !== btn) {
@@ -356,6 +490,7 @@ export function tagMomentsDomStructure(
     }
   }
 
+  tagMomentsOpenPopovers(doc);
   tagMomentsComposerControls(doc);
   tagNativeBacktopWidgets(doc);
   if (includeCommentsShadow) {
@@ -410,7 +545,7 @@ export function removeMomentsCommentsShadowStyles(doc: Document = document): voi
 
 export function clearMomentsItemTags(doc: Document = document): void {
   const tagged = doc.querySelectorAll<HTMLElement>(
-    '[data-bui-moments-nonvideo], [data-bui-moments-ad], [data-bui-moments-topic-pill], [data-bui-moments-topic-row], [data-bui-moments-pub-btn], [data-bui-moments-pub-wrap], [data-bui-moments-expand], [data-bui-moments-backtop]',
+    '[data-bui-moments-nonvideo], [data-bui-moments-ad], [data-bui-moments-topic-pill], [data-bui-moments-topic-row], [data-bui-moments-pub-btn], [data-bui-moments-pub-wrap], [data-bui-moments-expand], [data-bui-moments-backtop], [data-bui-moments-popover]',
   );
   for (const el of Array.from(tagged)) {
     el.removeAttribute('data-bui-moments-nonvideo');
@@ -421,6 +556,7 @@ export function clearMomentsItemTags(doc: Document = document): void {
     el.removeAttribute('data-bui-moments-pub-wrap');
     el.removeAttribute('data-bui-moments-expand');
     el.removeAttribute('data-bui-moments-backtop');
+    el.removeAttribute('data-bui-moments-popover');
   }
 }
 
@@ -454,9 +590,7 @@ export function buildMomentsStyleCss(): string {
   const TOOLBAR_BTN_EXCL =
     ':not([data-bui-moments-pub-btn="true"]):not([data-bui-moments-pub-wrap="true"]):not(.submit):not(.pub):not(.primary):not(.bili-button--primary):not([class*="submit"]):not([class*="footer__pub"]):not([class*="publishing__pub"])';
   const TOPIC_POPOVER_INNER =
-    ':is([class*="panel"], [class*="popover"], [class*="popup"], [class*="dropdown"], [class*="picker"], [class*="topic-search__list"], [class*="topic-search__result"], [class*="topic-search__suggest"], [class*="topic-search__body"], [class*="topic-search__content"], [class*="topic-search__menu"], [role="menu"], [role="listbox"], [role="dialog"])';
-  const TOPIC_SEARCH_PANELS =
-    '.bili-topic-search__panel, .bili-topic-search__popover, .bili-topic-search__popup, .bili-topic-search__dropdown, .bili-topic-search__menu, .bili-topic-search__body, .bili-topic-search__content, .bili-topic-search__list';
+    ':is([data-bui-moments-popover="true"], .vui_popover-content, .bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-at-popup, .bili-dyn-at-panel, [role="menu"], [role="listbox"], [role="dialog"])';
   const TOPIC_PILL_SEL =
     ':is([data-bui-moments-topic-pill="true"]:not(:empty), .bili-dyn-publishing .bili-topic-search:not(:empty):not([data-bui-moments-topic-row="true"]):not(:has([data-bui-moments-topic-pill="true"])), .bili-topic-selector:not(:empty):not([data-bui-moments-topic-row="true"]):not(:has(> div, > button, > a)):not(:has([data-bui-moments-topic-pill="true"])))';
 
@@ -569,7 +703,7 @@ ${S} .bili-dyn-up-list {
 
 /* Elevate stacking context when interacting with composer/UP-strip popovers above sticky tabs (z-index: 30) */
 ${S} .bili-dyn-publishing:is(:hover, :focus-within),
-${S} .bili-dyn-publishing:has(.bili-emoji-picker, .emoji-panel, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) {
+${S} .bili-dyn-publishing:has([data-bui-moments-popover="true"], .bili-emoji-picker, .emoji-panel, .bili-at-popup, .bili-dyn-at-panel) {
   z-index: 45 !important;
 }
 
@@ -616,6 +750,15 @@ ${S} .bili-topic-selector:empty {
   min-height: 0 !important;
 }
 
+${S} [data-bui-moments-topic-row="true"]::before,
+${S} [data-bui-moments-topic-row="true"]::after,
+${S} ${TOPIC_PILL_SEL}::before,
+${S} ${TOPIC_PILL_SEL}::after {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
 ${S} ${TOPIC_PILL_SEL} {
   display: inline-flex !important;
   align-items: center !important;
@@ -628,6 +771,7 @@ ${S} ${TOPIC_PILL_SEL} {
   margin: 0 !important;
   gap: 5px !important;
   box-sizing: border-box !important;
+  white-space: nowrap !important;
   background: var(--bui-btn-secondary-bg) !important;
   background-color: var(--bui-btn-secondary-bg) !important;
   background-image: none !important;
@@ -657,14 +801,24 @@ ${S} ${TOPIC_PILL_SEL} :is(div, span, i, p, a, button):not(${TOPIC_POPOVER_INNER
   background-color: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
 }
 
 ${S} ${TOPIC_PILL_SEL} :is(div, button, a):not(${TOPIC_POPOVER_INNER}):not(${TOPIC_POPOVER_INNER} *) {
   background-image: none !important;
+}
+
+${S} ${TOPIC_PILL_SEL} :is(div, button, a):not(${TOPIC_POPOVER_INNER}):not(${TOPIC_POPOVER_INNER} *)::before,
+${S} ${TOPIC_PILL_SEL} :is(div, button, a):not(${TOPIC_POPOVER_INNER}):not(${TOPIC_POPOVER_INNER} *)::after {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+${S} ${TOPIC_PILL_SEL} > :is(div, button, a):not(${TOPIC_POPOVER_INNER}) {
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 ${S} ${TOPIC_PILL_SEL} input:not([type="checkbox"]):not([type="radio"]):not(${TOPIC_POPOVER_INNER} *) {
@@ -1042,7 +1196,7 @@ ${S} .bili-dyn-item {
 
 /* Keep hovered/focused dynamic card menus & inline comment pickers above later sibling cards */
 ${S} :is(.bili-dyn-list__item, .bili-dyn-item):is(:hover, :focus-within),
-${S} :is(.bili-dyn-list__item, .bili-dyn-item):has(.bili-dyn-more__menu, .bili-emoji-picker, .emoji-panel, ${TOPIC_SEARCH_PANELS}, .bili-at-popup) {
+${S} :is(.bili-dyn-list__item, .bili-dyn-item):has([data-bui-moments-popover="true"], .bili-dyn-more__menu, .bili-emoji-picker, .emoji-panel, .bili-at-popup) {
   z-index: 25 !important;
 }
 
@@ -1342,14 +1496,14 @@ ${S} .bili-dyn-item__panel {
   border-top: 1px solid var(--bui-divider) !important;
 }
 
-/* Dark-mode safe modals, user hover cards, emoji pickers, topic/mention panels & popovers on t.bilibili.com */
+/* Dark-mode safe modals, user hover cards, emoji pickers, open topic/mention panels & popovers on t.bilibili.com */
 ${S} .bili-modal,
 ${S} .vui_dialog,
-${S} .vui_popover-content,
+${S} .vui_popover-content:not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-row="true"]),
 ${S} .bili-dyn-more__menu,
 ${S} .bili-user-profile,
 ${S} .bili-user-profile-view,
-${S} [role="dialog"] {
+${S} [role="dialog"]:not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-row="true"]) {
   background: var(--bui-popover-bg) !important;
   backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
@@ -1359,7 +1513,7 @@ ${S} [role="dialog"] {
   box-shadow: var(--bui-glass-shadow) !important;
 }
 
-${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel, :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-search__panel"], [class*="topic-search__popover"], [class*="topic-search__popup"], [class*="topic-search__dropdown"], [class*="topic-panel"], [class*="topic-selector__panel"], [class*="at-panel"])):not(img):not(button):not([role="button"]):not([class*="btn"]):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-row="true"]):not(:is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel, [class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-search__panel"], [class*="topic-search__popover"], [class*="topic-search__popup"], [class*="topic-search__dropdown"], [class*="topic-panel"], [class*="topic-selector__panel"], [class*="at-panel"]) *) {
+${S} :is([data-bui-moments-popover="true"], .bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-at-popup, .bili-dyn-at-panel, :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="at-panel"])):not(img):not(button):not([role="button"]):not([class*="btn"]):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-row="true"]):not(:is([data-bui-moments-popover="true"], .bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-at-popup, .bili-dyn-at-panel, [class*="emoji-picker"], [class*="emoji-panel"], [class*="at-panel"]) *) {
   background: var(--bui-popover-bg) !important;
   background-color: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-btn-secondary-border) !important;
@@ -1371,8 +1525,8 @@ ${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoj
   -webkit-backdrop-filter: none !important;
 }
 
-/* Readable dark/light internals for menus, emoji tabs, topic search inputs & @mention lists */
-${S} :is(${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) input:not([type="checkbox"]):not([type="radio"]):not([data-bui-moments-topic-pill="true"] *) {
+/* Readable dark/light internals for menus, emoji tabs, open topic search inputs & @mention lists */
+${S} :is([data-bui-moments-popover="true"], .bili-at-popup, .bili-dyn-at-panel) input:not([type="checkbox"]):not([type="radio"]):not([data-bui-moments-topic-pill="true"] *) {
   background-color: var(--bui-btn-secondary-bg) !important;
   border: 1px solid var(--bui-divider) !important;
   border-radius: 8px !important;
@@ -1381,11 +1535,11 @@ ${S} :is(${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__pa
   caret-color: var(--bui-accent) !important;
 }
 
-${S} :is(.bili-dyn-more__menu, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-pill="true"] *) {
+${S} :is(.bili-dyn-more__menu, [data-bui-moments-popover="true"], .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-pill="true"] *) {
   color: var(--bui-text-1) !important;
 }
 
-${S} :is(.bili-dyn-more__menu, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-pill="true"] *):hover {
+${S} :is(.bili-dyn-more__menu, [data-bui-moments-popover="true"], .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-pill="true"] *):hover {
   background: var(--bui-popover-hover) !important;
 }
 
