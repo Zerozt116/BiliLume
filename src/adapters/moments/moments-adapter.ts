@@ -12,6 +12,14 @@ const AD_DYNAMIC_SELECTOR =
   '.bili-dyn-ads, [class*="dyn-ad"], a[href*="cm.bilibili.com"], .bili-dyn-item__ornament--ad';
 const COMPOSER_POPOVER_SELECTOR =
   '[class*="panel"], [class*="popover"], [class*="popup"], [class*="search"], [class*="dropdown"], [role="menu"], [role="dialog"]';
+const COMPOSER_BODY_EXCLUDE_SELECTOR =
+  '.bili-rich-textarea, [contenteditable], .bili-dyn-publishing__title, .bili-dyn-publishing__input, .bili-dyn-publishing__footer, .bili-dyn-publishing__tools';
+const COMPOSER_ROW_STOP_SELECTOR =
+  '.bili-dyn-publishing, .bili-dyn-publishing__bd, .bili-dyn-publishing__content, .bili-dyn-publishing__editor, .bili-dyn-publishing__footer';
+const EXPAND_LABEL_RE = /^(?:展开|收起|全文)$/;
+const BACKTOP_LABEL_RE = /^(?:顶部|回顶部|返回顶部)$/;
+const NATIVE_BACKTOP_SELECTOR =
+  '.bili-backtop, .back-top, .bili-dyn-backtop, .bili-dyn-sidebar, .dyn-sidebar, .bili-sidebar, [class*="backtop"], [class*="back-top"]';
 
 function getNonPopoverElementChildren(el: HTMLElement): HTMLElement[] {
   return Array.from(el.children).filter(
@@ -35,31 +43,72 @@ function resolveComposerPill(el: HTMLElement): HTMLElement {
   return target;
 }
 
+function liftToPillContainer(node: HTMLElement, composer: HTMLElement): HTMLElement {
+  const cleanText = (node.textContent ?? '').replace(/\s+/g, '');
+  let cur: HTMLElement = node;
+  while (cur.parentElement && cur.parentElement !== composer) {
+    const parent = cur.parentElement;
+    if (parent.matches(COMPOSER_ROW_STOP_SELECTOR) || parent.matches(COMPOSER_POPOVER_SELECTOR)) {
+      break;
+    }
+    const curTag = cur.tagName.toUpperCase();
+    const isBox = curTag === 'DIV' || curTag === 'BUTTON' || curTag === 'A';
+    if (isBox) break;
+    const parentText = (parent.textContent ?? '').replace(/\s+/g, '');
+    if (parentText !== cleanText && !parentText.endsWith(cleanText)) break;
+    if (parentText.length > cleanText.length + 2) break;
+    cur = parent;
+  }
+  return resolveComposerPill(cur);
+}
+
 /**
  * Resolves exact visual "# 选择话题" trigger pill and "发布" submit button inside
- * .bili-dyn-publishing regardless of Bilibili's minified/BEM wrapper nesting.
+ * .bili-dyn-publishing regardless of Bilibili's minified/BEM wrapper nesting,
+ * while ignoring empty placeholder containers like <div class="bili-dyn-publishing__topic"></div>.
  */
 function tagMomentsComposerControls(doc: Document): void {
   const composers = doc.querySelectorAll<HTMLElement>('.bili-dyn-publishing');
   for (const composer of Array.from(composers)) {
-    // 1. Topic trigger pill ("选择话题" or selected topic chip)
-    const topicRoot = composer.querySelector<HTMLElement>(
-      '.bili-dyn-publishing__topic, .bili-topic-selector',
-    );
-    if (topicRoot && !topicRoot.closest(COMPOSER_POPOVER_SELECTOR)) {
-      const pill = resolveComposerPill(topicRoot);
-      if (pill !== topicRoot) {
-        topicRoot.dataset.buiMomentsTopicRow = 'true';
-        topicRoot.removeAttribute('data-bui-moments-topic-pill');
-      } else {
-        topicRoot.removeAttribute('data-bui-moments-topic-row');
+    composer
+      .querySelectorAll<HTMLElement>('[data-bui-moments-topic-pill], [data-bui-moments-topic-row]')
+      .forEach((el) => {
+        el.removeAttribute('data-bui-moments-topic-pill');
+        el.removeAttribute('data-bui-moments-topic-row');
+      });
+
+    // 1. Topic trigger pill ("选择话题" or selected topic chip) — text-driven and strictly non-empty
+    const topicCandidates = composer.querySelectorAll<HTMLElement>('div, button, a, span');
+    const taggedPills = new Set<HTMLElement>();
+    for (const el of Array.from(topicCandidates)) {
+      if (el.closest(COMPOSER_POPOVER_SELECTOR) || el.closest(COMPOSER_BODY_EXCLUDE_SELECTOR)) {
+        continue;
       }
+      if (el.querySelector('div, button, a')) continue;
+      const cleanText = (el.textContent ?? '').replace(/\s+/g, '');
+      if (!cleanText || cleanText.length > 40) continue;
+      const matchesTopicText = cleanText.includes('选择话题') || /^#\S+/.test(cleanText);
+      const insideTopicZone = Boolean(
+        el.closest('.bili-dyn-publishing__topic, .bili-topic-selector, [class*="topic"]'),
+      );
+      if (!matchesTopicText && !insideTopicZone) continue;
+
+      const pill = liftToPillContainer(el, composer);
+      if (!(pill.textContent ?? '').trim()) continue;
+      if (pill.closest('[data-bui-moments-topic-pill="true"]')) continue;
+
       pill.dataset.buiMomentsTopicPill = 'true';
       pill.removeAttribute('data-bui-moments-topic-row');
+      pill.querySelectorAll<HTMLElement>('[data-bui-moments-topic-pill]').forEach((child) => {
+        child.removeAttribute('data-bui-moments-topic-pill');
+      });
+      taggedPills.add(pill);
+    }
 
+    for (const pill of taggedPills) {
       let ancestor = pill.parentElement;
       while (ancestor && ancestor !== composer) {
-        if (ancestor.contains(pill)) {
+        if (!ancestor.matches(COMPOSER_ROW_STOP_SELECTOR)) {
           ancestor.dataset.buiMomentsTopicRow = 'true';
           ancestor.removeAttribute('data-bui-moments-topic-pill');
         }
@@ -91,9 +140,49 @@ function tagMomentsComposerControls(doc: Document): void {
   }
 }
 
+function tagNativeBacktopWidgets(doc: Document): void {
+  const seeds = new Set<HTMLElement>();
+  doc.querySelectorAll<HTMLElement>(NATIVE_BACKTOP_SELECTOR).forEach((el) => {
+    if (!el.closest('.bili-dyn-item, .bili-dyn-publishing')) {
+      seeds.add(el);
+    }
+  });
+
+  // Also catch classless/hashed floating "顶部" widgets outside the main stream
+  const mainEl = doc.querySelector<HTMLElement>('.bili-dyn-home--member > main');
+  const outsideNodes = doc.querySelectorAll<HTMLElement>('body > div div, body > div button, #app div, #app button');
+  for (const el of Array.from(outsideNodes)) {
+    if (mainEl?.contains(el)) continue;
+    if (el.querySelector('div, button, a')) continue;
+    const text = (el.textContent ?? '').replace(/\s+/g, '');
+    if (BACKTOP_LABEL_RE.test(text)) {
+      seeds.add(el);
+    }
+  }
+
+  for (const seed of seeds) {
+    let target = seed;
+    let parent = target.parentElement;
+    while (
+      parent &&
+      parent !== doc.body &&
+      parent !== doc.documentElement &&
+      parent.id !== 'app' &&
+      !parent.classList.contains('bili-dyn-home--member') &&
+      !parent.classList.contains('bili-dyn-detail') &&
+      !parent.querySelector('.bili-dyn-item, .bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs')
+    ) {
+      target = parent;
+      parent = target.parentElement;
+    }
+    target.dataset.buiMomentsBacktop = 'true';
+  }
+}
+
 /**
  * Non-invasively tags non-video & commercial ad dynamic items, resolves composer
- * topic/publish controls, and injects transparent + notice-hiding CSS into open <bili-comments> ShadowRoots.
+ * topic/publish controls, expand toggles, native back-to-top widgets,
+ * and injects transparent + notice-hiding CSS into open <bili-comments> ShadowRoots.
  */
 export function tagMomentsDomStructure(doc: Document = document): void {
   const items = doc.querySelectorAll<HTMLElement>('.bili-dyn-list__item');
@@ -111,9 +200,24 @@ export function tagMomentsDomStructure(doc: Document = document): void {
     } else {
       item.removeAttribute('data-bui-moments-ad');
     }
+
+    // Tag leaf "展开" / "收起" / "全文" toggles inside post summaries so they always render in accent color
+    const textNodes = item.querySelectorAll<HTMLElement>(
+      '.bili-rich-text span, .bili-rich-text div, .bili-rich-text a, .bili-rich-text button, .dyn-card-opus__summary span, .dyn-card-opus__summary div, .dyn-card-opus__summary a, .dyn-card-opus__summary button',
+    );
+    for (const el of Array.from(textNodes)) {
+      if (el.children.length > 0) continue;
+      const text = (el.textContent ?? '').replace(/\s+/g, '');
+      if (EXPAND_LABEL_RE.test(text)) {
+        el.dataset.buiMomentsExpand = 'true';
+      } else if (el.hasAttribute('data-bui-moments-expand')) {
+        el.removeAttribute('data-bui-moments-expand');
+      }
+    }
   }
 
   tagMomentsComposerControls(doc);
+  tagNativeBacktopWidgets(doc);
   injectCommentsShadowStyles(doc, MOMENTS_COMMENTS_SHADOW_ATTR);
 }
 
@@ -164,7 +268,7 @@ export function removeMomentsCommentsShadowStyles(doc: Document = document): voi
 
 export function clearMomentsItemTags(doc: Document = document): void {
   const tagged = doc.querySelectorAll<HTMLElement>(
-    '[data-bui-moments-nonvideo], [data-bui-moments-ad], [data-bui-moments-topic-pill], [data-bui-moments-topic-row], [data-bui-moments-pub-btn], [data-bui-moments-pub-wrap]',
+    '[data-bui-moments-nonvideo], [data-bui-moments-ad], [data-bui-moments-topic-pill], [data-bui-moments-topic-row], [data-bui-moments-pub-btn], [data-bui-moments-pub-wrap], [data-bui-moments-expand], [data-bui-moments-backtop]',
   );
   for (const el of Array.from(tagged)) {
     el.removeAttribute('data-bui-moments-nonvideo');
@@ -173,6 +277,8 @@ export function clearMomentsItemTags(doc: Document = document): void {
     el.removeAttribute('data-bui-moments-topic-row');
     el.removeAttribute('data-bui-moments-pub-btn');
     el.removeAttribute('data-bui-moments-pub-wrap');
+    el.removeAttribute('data-bui-moments-expand');
+    el.removeAttribute('data-bui-moments-backtop');
   }
 }
 
@@ -206,7 +312,7 @@ export function buildMomentsStyleCss(): string {
   const TOOLBAR_BTN_EXCL =
     ':not([data-bui-moments-pub-btn="true"]):not([data-bui-moments-pub-wrap="true"]):not(.submit):not(.pub):not(.primary):not(.bili-button--primary):not([class*="submit"]):not([class*="footer__pub"]):not([class*="publishing__pub"])';
   const TOPIC_PILL_SEL =
-    ':is([data-bui-moments-topic-pill="true"], .bili-dyn-publishing__topic:not([data-bui-moments-topic-row="true"]):not(:has(> div, > button, > a)), .bili-dyn-publishing__topic:not(:has([data-bui-moments-topic-pill="true"])) > :first-child:not([class*="panel"]):not([class*="popover"]):not([class*="popup"]):not([class*="search"]))';
+    ':is([data-bui-moments-topic-pill="true"]:not(:empty), .bili-topic-selector:not(:empty):not([data-bui-moments-topic-row="true"]):not(:has([data-bui-moments-topic-pill="true"])))';
 
   return `
 /* ===== GLOBAL MOMENTS CANVAS & BACKGROUND CLEANUP ===== */
@@ -236,11 +342,17 @@ ${S} .bili-dyn-ads,
 ${S} .bili-dyn-live-users,
 ${S} .topic-panel,
 ${S} .palette-button-wrap,
+${S} .bili-dyn-sidebar,
+${S} .dyn-sidebar,
+${S} .bili-sidebar,
+${S} [class*="dyn-sidebar"],
 ${S} .bili-backtop,
 ${S} .back-top,
 ${S} .bili-dyn-backtop,
 ${S} [class*="backtop"],
 ${S} [class*="back-top"],
+${S} :not(html):not(body):not(#app):not(main):not([class*="dyn-home"]):not([class*="dyn-list"]):has(> :is(.bili-backtop, .back-top, .bili-dyn-backtop, [class*="backtop"], [class*="back-top"])),
+${S} [data-bui-moments-backtop="true"],
 ${S} [data-bui-moments-ad="true"],
 ${S}[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"] {
   display: none !important;
@@ -324,8 +436,9 @@ ${S} .bili-dyn-publishing__footer {
   margin-top: 12px !important;
 }
 
-/* Topic selector pill ("选择话题") inside composer — single clean capsule with zero nested white box or right gap */
+/* Topic selector pill ("选择话题") inside composer — single clean capsule, never styling empty slots */
 ${S} [data-bui-moments-topic-row="true"],
+${S} .bili-dyn-publishing__topic:empty,
 ${S} .bili-dyn-publishing__topic:has(> div, > button, > a) {
   background: transparent !important;
   background-color: transparent !important;
@@ -333,6 +446,11 @@ ${S} .bili-dyn-publishing__topic:has(> div, > button, > a) {
   box-shadow: none !important;
   padding: 0 !important;
   border-radius: 0 !important;
+}
+
+${S} .bili-dyn-publishing__topic:empty {
+  height: auto !important;
+  min-height: 0 !important;
 }
 
 ${S} ${TOPIC_PILL_SEL} {
@@ -773,7 +891,7 @@ ${S} .bili-dyn-card-opus__summary {
   line-height: 1.65 !important;
 }
 
-${S} :is(.bili-rich-text__content, .dyn-card-opus__summary, .bili-dyn-card-opus__summary) :is(span, p, div):not(a):not([class*="topic"]):not([class*="at"]):not([class*="link"]):not([class*="action"]):not([class*="ViewMore"]):not([class*="goods"]):not([class*="lottery"]):not([class*="vote"]) {
+${S} :is(.bili-rich-text__content, .dyn-card-opus__summary, .bili-dyn-card-opus__summary) :is(span, p, div):not(a):not([data-bui-moments-expand="true"]):not([class*="topic"]):not([class*="at"]):not([class*="link"]):not([class*="action"]):not([class*="fold"]):not([class*="expand"]):not([class*="ViewMore"]):not([class*="goods"]):not([class*="lottery"]):not([class*="vote"]) {
   color: var(--bui-text-1) !important;
 }
 
@@ -781,6 +899,7 @@ ${S} .bili-dyn-card-invalid {
   color: var(--bui-text-2) !important;
 }
 
+${S} [data-bui-moments-expand="true"],
 ${S} .bili-rich-text-topic,
 ${S} .bili-rich-text-module.topic,
 ${S} .bili-rich-text-module.at,
@@ -790,6 +909,8 @@ ${S} .dyn-card-opus__action,
 ${S} .dyn-card-opus__summary__action,
 ${S} .bili-Paragraph__action,
 ${S} .dyn-card-opus__summary [class*="action"],
+${S} .dyn-card-opus__summary [class*="fold"],
+${S} .dyn-card-opus__summary [class*="expand"],
 ${S} .bili-dyn-item [class*="summary__action"],
 ${S} .bili-dyn-item [class*="rich-text__action"],
 ${S} .bili-dyn-item [class*="ViewMore"],
@@ -800,6 +921,10 @@ ${S} .bili-dyn-content__orig__topic,
 ${S} .bili-dyn-item [class*="dyn-topic"] {
   color: var(--bui-accent) !important;
   font-weight: 500 !important;
+}
+
+${S} [data-bui-moments-expand="true"] {
+  cursor: pointer !important;
 }
 
 ${S} :is(.bili-dyn-topic, .dyn-orig-topic, .bili-dyn-content__orig__topic) svg [fill]:not([fill="none"]):not([fill="transparent"]) {
@@ -839,8 +964,6 @@ ${S} .bili-dyn-card-reserve,
 ${S} .dyn-reserve,
 ${S} .bili-dyn-card-vote,
 ${S} .dyn-vote,
-${S} .bili-dyn-card-goods,
-${S} .dyn-goods,
 ${S} .bili-dyn-card-ugc,
 ${S} .bili-dyn-card-medialist,
 ${S} .bili-dyn-card-audio,
@@ -853,6 +976,61 @@ ${S} .dyn-upower-lottery {
   overflow: hidden !important;
   color: var(--bui-text-1) !important;
   transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+/* Goods recommendation block ("UP主的推荐"): unwrap outer container, pill-badge the header, elevate only the inner product card */
+${S} .bili-dyn-card-goods,
+${S} .dyn-goods {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} :is(.bili-dyn-card-goods, .dyn-goods) > :first-child:not(:only-child),
+${S} :is(.bili-dyn-card-goods, .dyn-goods) :is([class*="__header"], [class*="__head"], [class*="__tag"]) {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin: 2px 0 8px !important;
+  padding: 3px 10px !important;
+  border-radius: 999px !important;
+  background-color: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  color: var(--bui-text-2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.3 !important;
+}
+
+${S} :is(.bili-dyn-card-goods, .dyn-goods) > :first-child:not(:only-child) :is(svg, i),
+${S} :is(.bili-dyn-card-goods, .dyn-goods) :is([class*="__header"], [class*="__head"], [class*="__tag"]) :is(svg, i) {
+  color: var(--bui-accent) !important;
+}
+
+${S} :is(.bili-dyn-card-goods, .dyn-goods) > :last-child:not(:only-child),
+${S} :is(.bili-dyn-card-goods, .dyn-goods) :is([class*="__wrap"], [class*="__card"], [class*="__item"]):not(:is([class*="__wrap"], [class*="__card"], [class*="__item"]) *),
+${S} :is(.bili-dyn-card-goods, .dyn-goods):has(> :only-child) {
+  background: var(--bui-glass-bg-elevated) !important;
+  background-color: var(--bui-glass-bg-elevated) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  color: var(--bui-text-1) !important;
+}
+
+${S} :is(.bili-dyn-card-goods, .dyn-goods) :is([class*="__price"], [class*="price"]) {
+  color: var(--bui-accent) !important;
+}
+
+${S} :is(.bili-dyn-card-goods, .dyn-goods) :is(button, [class*="__btn"], [class*="jump-btn"]) {
+  background-color: var(--bui-accent) !important;
+  color: var(--bui-accent-fg) !important;
+  border-radius: 999px !important;
 }
 
 ${S} :is(.bili-dyn-card-video, .bili-dyn-card-pgc, .bili-dyn-card-article, .bili-dyn-card-music, .bili-dyn-card-common, .bili-dyn-card-live, .bili-dyn-card-reserve, .dyn-reserve):hover {
@@ -881,7 +1059,7 @@ ${S} :is([class*="bili-dyn-card-"], .dyn-card-opus, .dyn-reserve, .dyn-vote, .dy
   color: var(--bui-text-1) !important;
 }
 
-${S} :is([class*="bili-dyn-card-"], .dyn-card-opus, .dyn-reserve, .dyn-vote, .dyn-goods, .bili-dyn-upower-lottery, .dyn-upower-lottery) :is([class*="__desc"], [class*="__stat"], [class*="__sub"], [class*="__author"], [class*="__count"], [class*="__price"]) {
+${S} :is([class*="bili-dyn-card-"], .dyn-card-opus, .dyn-reserve, .dyn-vote, .dyn-goods, .bili-dyn-upower-lottery, .dyn-upower-lottery) :is([class*="__desc"], [class*="__stat"], [class*="__sub"], [class*="__author"], [class*="__count"]) {
   color: var(--bui-text-2) !important;
 }
 
@@ -901,7 +1079,13 @@ ${S} .dyn-tag {
   color: var(--bui-text-2) !important;
 }
 
-${S} .bili-dyn-item [class*="additional-bar"]:not([class*="additional-bar"] *) {
+${S} .bili-dyn-item [class*="additional-bar"]:has(.dyn-goods, .bili-dyn-card-goods, [class*="dyn-card"]) {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+${S} .bili-dyn-item [class*="additional-bar"]:not(:has(.dyn-goods, .bili-dyn-card-goods, [class*="dyn-card"])):not([class*="additional-bar"] *) {
   background: var(--bui-btn-secondary-bg) !important;
   border: 1px solid var(--bui-divider) !important;
   border-radius: 12px !important;

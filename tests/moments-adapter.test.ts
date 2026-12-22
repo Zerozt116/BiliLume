@@ -92,31 +92,55 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     expect(pickerShadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
   });
 
-  it('tags nested composer topic pill and publish button accurately and cleans them on Native Peek', () => {
+  it('tags composer topic pill (ignoring empty .bili-dyn-publishing__topic), publish button, expand toggles, and floating backtop wrapper', () => {
     document.body.innerHTML = `
-      <div class="bili-dyn-publishing">
-        <div class="bili-dyn-publishing__topic" id="topic-row">
-          <div class="custom-inner-topic" id="topic-pill">
-            <span>#</span><span>选择话题</span>
+      <div class="bili-dyn-home--member">
+        <main>
+          <div class="bili-dyn-publishing">
+            <div class="bili-dyn-publishing__header-row" id="topic-row">
+              <div class="custom-topic-launcher" id="topic-pill">
+                <i class="icon"></i><span>选择话题</span>
+              </div>
+              <div class="bili-dyn-publishing__topic" id="empty-topic-slot"></div>
+            </div>
+            <div class="bili-dyn-publishing__footer">
+              <div class="bili-dyn-publishing__action launcher" id="pub-wrap">
+                <button type="button" id="pub-btn">发布</button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="bili-dyn-publishing__footer">
-          <div class="bili-dyn-publishing__action launcher" id="pub-wrap">
-            <button type="button" id="pub-btn">发布</button>
+          <div class="bili-dyn-list__item">
+            <div class="dyn-card-opus__summary">
+              <span id="body-span">活动最后一天！</span>
+              <span id="expand-span">展开</span>
+            </div>
           </div>
-        </div>
+        </main>
+      </div>
+      <div class="floating-widget-shell" id="backtop-shell">
+        <div class="inner-back-top" id="backtop-inner">顶部</div>
       </div>
     `;
 
     tagMomentsDomStructure(document);
     expect(document.getElementById('topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
     expect(document.getElementById('topic-pill')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('empty-topic-slot')?.hasAttribute('data-bui-moments-topic-pill')).toBe(
+      false,
+    );
     expect(document.getElementById('pub-btn')?.getAttribute('data-bui-moments-pub-btn')).toBe('true');
+    expect(document.getElementById('expand-span')?.getAttribute('data-bui-moments-expand')).toBe('true');
+    expect(document.getElementById('body-span')?.hasAttribute('data-bui-moments-expand')).toBe(false);
+    expect(document.getElementById('backtop-shell')?.getAttribute('data-bui-moments-backtop')).toBe(
+      'true',
+    );
 
     clearMomentsItemTags(document);
     expect(document.getElementById('topic-row')?.hasAttribute('data-bui-moments-topic-row')).toBe(false);
     expect(document.getElementById('topic-pill')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
     expect(document.getElementById('pub-btn')?.hasAttribute('data-bui-moments-pub-btn')).toBe(false);
+    expect(document.getElementById('expand-span')?.hasAttribute('data-bui-moments-expand')).toBe(false);
+    expect(document.getElementById('backtop-shell')?.hasAttribute('data-bui-moments-backtop')).toBe(false);
   });
 
   it('reads active native moments tab label for video-only sync', () => {
@@ -221,9 +245,13 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-topic');
     expect(css).toContain('.dyn-card-opus__title');
     expect(css).toContain('[data-bui-moments-topic-pill="true"]');
+    expect(css).toContain('.bili-dyn-publishing__topic:empty');
     expect(css).toContain('[data-bui-moments-pub-btn="true"]');
+    expect(css).toContain('[data-bui-moments-expand="true"]');
+    expect(css).toContain('[data-bui-moments-backtop="true"]');
     expect(css).toContain('.dyn-card-opus__summary__action');
     expect(css).toContain('.bili-backtop');
+    expect(css).toContain('.bili-dyn-sidebar');
     expect(css).toContain('.bili-dyn-card-reserve');
     expect(css).toContain('.bili-dyn-publishing__emoji');
     expect(css).toContain('--bg1_float: var(--bui-popover-bg)');
