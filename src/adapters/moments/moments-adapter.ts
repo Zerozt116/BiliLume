@@ -11,7 +11,7 @@ const VIDEO_DYNAMIC_SELECTOR =
 const AD_DYNAMIC_SELECTOR =
   '.bili-dyn-ads, [class*="dyn-ad"], a[href*="cm.bilibili.com"], .bili-dyn-item__ornament--ad';
 const COMPOSER_POPOVER_SELECTOR =
-  '[class*="panel"], [class*="popover"], [class*="popup"], [class*="search"], [class*="dropdown"], [role="menu"], [role="dialog"]';
+  '[class*="panel"], [class*="popover"], [class*="popup"], [class*="dropdown"], [class*="picker"], .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-box, [class*="topic-search__list"], [class*="topic-search__result"], [class*="topic-search__suggest"], [class*="topic-search__body"], [class*="topic-search__content"], [class*="topic-search__menu"], [role="menu"], [role="listbox"], [role="dialog"]';
 const COMPOSER_BODY_EXCLUDE_SELECTOR =
   '.bili-rich-textarea, [contenteditable], .bili-dyn-publishing__title, .bili-dyn-publishing__input, .bili-dyn-publishing__footer, .bili-dyn-publishing__tools';
 const COMPOSER_ROW_STOP_SELECTOR =
@@ -59,19 +59,57 @@ function resolveComposerPill(el: HTMLElement): HTMLElement {
   return target;
 }
 
+function getNonPopoverText(el: HTMLElement): string {
+  let out = '';
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out += node.nodeValue ?? '';
+      return;
+    }
+    if (!(node instanceof HTMLElement)) return;
+    if (node !== el && node.matches(COMPOSER_POPOVER_SELECTOR)) return;
+    for (const child of Array.from(node.childNodes)) {
+      walk(child);
+    }
+  };
+  walk(el);
+  return out.replace(/\s+/g, '');
+}
+
+function isNonEmptyPillPart(el: HTMLElement): boolean {
+  if (getNonPopoverText(el).length > 0) return true;
+  if (el.matches('svg, img, input, i[class]')) return true;
+  return Boolean(el.querySelector('svg, img, input, i[class]'));
+}
+
+function isPillAccessorySibling(el: HTMLElement): boolean {
+  if (!isNonEmptyPillPart(el)) return false;
+  const text = getNonPopoverText(el);
+  return text.length === 0 || text === '#' || CLOSE_GLYPH_RE.test(text);
+}
+
 function liftToPillContainer(node: HTMLElement, composer: HTMLElement): HTMLElement {
-  const cleanText = (node.textContent ?? '').replace(/\s+/g, '');
+  const cleanText = getNonPopoverText(node);
   let cur: HTMLElement = node;
   while (cur.parentElement && cur.parentElement !== composer) {
     const parent = cur.parentElement;
     if (parent.matches(COMPOSER_ROW_STOP_SELECTOR) || parent.matches(COMPOSER_POPOVER_SELECTOR)) {
       break;
     }
+    const siblings = getNonPopoverElementChildren(parent);
+    const otherSiblingsValid = siblings.every(
+      (sib) => sib === cur || isPillAccessorySibling(sib),
+    );
+    if (!otherSiblingsValid) break;
+
     const curTag = cur.tagName.toUpperCase();
     const isBox = curTag === 'DIV' || curTag === 'BUTTON' || curTag === 'A';
-    if (isBox) break;
-    const parentText = (parent.textContent ?? '').replace(/\s+/g, '');
-    if (parentText !== cleanText && !parentText.includes(cleanText)) break;
+    if (isBox && siblings.length <= 1) break;
+
+    const parentText = getNonPopoverText(parent);
+    if (cleanText.length > 0 && parentText !== cleanText && !parentText.includes(cleanText)) {
+      break;
+    }
     if (parentText.length > cleanText.length + 4) break;
     cur = parent;
   }
@@ -103,8 +141,8 @@ function syncBooleanDataAttr(
 function tagMomentsComposerControls(doc: Document): void {
   const composers = doc.querySelectorAll<HTMLElement>('.bili-dyn-publishing');
   for (const composer of Array.from(composers)) {
-    // 1. Topic trigger pill ("选择话题" or selected topic chip) — text-driven, non-empty, diffed
-    const topicCandidates = composer.querySelectorAll<HTMLElement>('div, button, a, span');
+    // 1. Topic trigger pill ("选择话题", active inline search input, or selected topic chip) — non-empty & diffed
+    const topicCandidates = composer.querySelectorAll<HTMLElement>('div, button, a, span, input');
     const taggedPills = new Set<HTMLElement>();
     const taggedRows = new Set<HTMLElement>();
 
@@ -112,18 +150,26 @@ function tagMomentsComposerControls(doc: Document): void {
       if (el.closest(COMPOSER_POPOVER_SELECTOR) || el.closest(COMPOSER_BODY_EXCLUDE_SELECTOR)) {
         continue;
       }
-      if (el.querySelector('div, button, a')) continue;
-      if (el.matches('[class*="close"], [class*="clear"], [class*="del"]')) continue;
-      const cleanText = (el.textContent ?? '').replace(/\s+/g, '');
-      if (!cleanText || cleanText.length > 40 || CLOSE_GLYPH_RE.test(cleanText)) continue;
-      const matchesTopicText = cleanText.includes('选择话题') || /^#\S+/.test(cleanText);
+      const isTopicInput =
+        el.tagName.toUpperCase() === 'INPUT' &&
+        !['checkbox', 'radio', 'hidden', 'file'].includes((el as HTMLInputElement).type);
       const insideTopicZone = Boolean(
-        el.closest('.bili-dyn-publishing__topic, .bili-topic-selector, [class*="topic"]'),
+        el.closest('.bili-dyn-publishing__topic, .bili-topic-selector, .bili-topic-search, [class*="topic"]'),
       );
-      if (!matchesTopicText && !insideTopicZone) continue;
+
+      if (isTopicInput) {
+        if (!insideTopicZone) continue;
+      } else {
+        if (el.querySelector('div, button, a')) continue;
+        if (el.matches('[class*="close"], [class*="clear"], [class*="del"]')) continue;
+        const cleanText = getNonPopoverText(el);
+        if (!cleanText || cleanText.length > 40 || CLOSE_GLYPH_RE.test(cleanText)) continue;
+        const matchesTopicText = cleanText.includes('选择话题') || /^#\S+/.test(cleanText);
+        if (!matchesTopicText && !insideTopicZone) continue;
+      }
 
       const pill = liftToPillContainer(el, composer);
-      if (!(pill.textContent ?? '').trim()) continue;
+      if (!isNonEmptyPillPart(pill)) continue;
       // Skip if an already-collected ancestor pill contains this candidate
       let coveredByAncestor = false;
       for (const existing of taggedPills) {
@@ -407,8 +453,12 @@ export function buildMomentsStyleCss(): string {
   const PUB_SUBMIT_BTN = `:is([data-bui-moments-pub-btn="true"], ${PUB_SUBMIT_WRAP}:not([data-bui-moments-pub-wrap="true"]):not(:has(button, .bili-button, [data-bui-moments-pub-btn="true"])))`;
   const TOOLBAR_BTN_EXCL =
     ':not([data-bui-moments-pub-btn="true"]):not([data-bui-moments-pub-wrap="true"]):not(.submit):not(.pub):not(.primary):not(.bili-button--primary):not([class*="submit"]):not([class*="footer__pub"]):not([class*="publishing__pub"])';
+  const TOPIC_POPOVER_INNER =
+    ':is([class*="panel"], [class*="popover"], [class*="popup"], [class*="dropdown"], [class*="picker"], [class*="topic-search__list"], [class*="topic-search__result"], [class*="topic-search__suggest"], [class*="topic-search__body"], [class*="topic-search__content"], [class*="topic-search__menu"], [role="menu"], [role="listbox"], [role="dialog"])';
+  const TOPIC_SEARCH_PANELS =
+    '.bili-topic-search__panel, .bili-topic-search__popover, .bili-topic-search__popup, .bili-topic-search__dropdown, .bili-topic-search__menu, .bili-topic-search__body, .bili-topic-search__content, .bili-topic-search__list';
   const TOPIC_PILL_SEL =
-    ':is([data-bui-moments-topic-pill="true"]:not(:empty), .bili-topic-selector:not(:empty):not([data-bui-moments-topic-row="true"]):not(:has([data-bui-moments-topic-pill="true"])))';
+    ':is([data-bui-moments-topic-pill="true"]:not(:empty), .bili-dyn-publishing .bili-topic-search:not(:empty):not([data-bui-moments-topic-row="true"]):not(:has([data-bui-moments-topic-pill="true"])), .bili-topic-selector:not(:empty):not([data-bui-moments-topic-row="true"]):not(:has(> div, > button, > a)):not(:has([data-bui-moments-topic-pill="true"])))';
 
   return `
 /* ===== GLOBAL MOMENTS CANVAS & BACKGROUND CLEANUP ===== */
@@ -443,7 +493,7 @@ ${S} .bili-dyn-search-trendings,
 ${S} .bili-dyn-banner,
 ${S} .bili-dyn-ads,
 ${S} .bili-dyn-live-users,
-${S} .topic-panel,
+${S} .topic-panel:not(.bili-dyn-publishing *),
 ${S} .palette-button-wrap,
 ${S} .bili-dyn-sidebar,
 ${S} .dyn-sidebar,
@@ -519,7 +569,7 @@ ${S} .bili-dyn-up-list {
 
 /* Elevate stacking context when interacting with composer/UP-strip popovers above sticky tabs (z-index: 30) */
 ${S} .bili-dyn-publishing:is(:hover, :focus-within),
-${S} .bili-dyn-publishing:has(.bili-emoji-picker, .emoji-panel, .bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) {
+${S} .bili-dyn-publishing:has(.bili-emoji-picker, .emoji-panel, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) {
   z-index: 45 !important;
 }
 
@@ -546,10 +596,12 @@ ${S} .bili-dyn-publishing__footer {
   margin-top: 12px !important;
 }
 
-/* Topic selector pill ("选择话题") inside composer — single clean capsule, never styling empty slots */
+/* Topic selector pill ("选择话题") inside composer — single clean capsule, never styling empty slots or outer wrapper rows */
 ${S} [data-bui-moments-topic-row="true"],
 ${S} .bili-dyn-publishing__topic:empty,
-${S} .bili-dyn-publishing__topic:has(> div, > button, > a) {
+${S} .bili-topic-selector:empty,
+${S} .bili-dyn-publishing__topic:has(> div, > button, > a),
+${S} .bili-topic-selector:has(> div, > button, > a) {
   background: transparent !important;
   background-color: transparent !important;
   border: none !important;
@@ -558,7 +610,8 @@ ${S} .bili-dyn-publishing__topic:has(> div, > button, > a) {
   border-radius: 0 !important;
 }
 
-${S} .bili-dyn-publishing__topic:empty {
+${S} .bili-dyn-publishing__topic:empty,
+${S} .bili-topic-selector:empty {
   height: auto !important;
   min-height: 0 !important;
 }
@@ -594,8 +647,13 @@ ${S} ${TOPIC_PILL_SEL}:is(:hover, .active) {
   -webkit-text-fill-color: var(--bui-accent) !important;
 }
 
-${S} ${TOPIC_PILL_SEL} :is(div, span, i, p, a, button):not([class*="panel"]):not([class*="popover"]):not([class*="popup"]):not([class*="search"]):not([class*="panel"] *):not([class*="popover"] *):not([class*="popup"] *):not([class*="search"] *) {
-  background: transparent !important;
+${S} ${TOPIC_PILL_SEL}:focus-within {
+  background: var(--bui-glass-bg-elevated) !important;
+  background-color: var(--bui-glass-bg-elevated) !important;
+  border-color: var(--bui-accent-border) !important;
+}
+
+${S} ${TOPIC_PILL_SEL} :is(div, span, i, p, a, button):not(${TOPIC_POPOVER_INNER}):not(${TOPIC_POPOVER_INNER} *) {
   background-color: transparent !important;
   border: none !important;
   box-shadow: none !important;
@@ -603,6 +661,24 @@ ${S} ${TOPIC_PILL_SEL} :is(div, span, i, p, a, button):not([class*="panel"]):not
   padding: 0 !important;
   color: inherit !important;
   -webkit-text-fill-color: inherit !important;
+}
+
+${S} ${TOPIC_PILL_SEL} :is(div, button, a):not(${TOPIC_POPOVER_INNER}):not(${TOPIC_POPOVER_INNER} *) {
+  background-image: none !important;
+}
+
+${S} ${TOPIC_PILL_SEL} input:not([type="checkbox"]):not([type="radio"]):not(${TOPIC_POPOVER_INNER} *) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 100% !important;
+  color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
+  caret-color: var(--bui-accent) !important;
 }
 
 /* Composer & Repost-modal title and single non-overflowing rich-text editor box */
@@ -966,7 +1042,7 @@ ${S} .bili-dyn-item {
 
 /* Keep hovered/focused dynamic card menus & inline comment pickers above later sibling cards */
 ${S} :is(.bili-dyn-list__item, .bili-dyn-item):is(:hover, :focus-within),
-${S} :is(.bili-dyn-list__item, .bili-dyn-item):has(.bili-dyn-more__menu, .bili-emoji-picker, .emoji-panel, .bili-topic-search, .bili-at-popup) {
+${S} :is(.bili-dyn-list__item, .bili-dyn-item):has(.bili-dyn-more__menu, .bili-emoji-picker, .emoji-panel, ${TOPIC_SEARCH_PANELS}, .bili-at-popup) {
   z-index: 25 !important;
 }
 
@@ -1283,19 +1359,20 @@ ${S} [role="dialog"] {
   box-shadow: var(--bui-glass-shadow) !important;
 }
 
-${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel, :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-panel"], [class*="topic-selector__panel"], [class*="at-panel"])):not(img):not(button):not([role="button"]):not([class*="btn"]):not(:is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel, [class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-panel"], [class*="topic-selector__panel"], [class*="at-panel"]) *) {
+${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel, :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-search__panel"], [class*="topic-search__popover"], [class*="topic-search__popup"], [class*="topic-search__dropdown"], [class*="topic-panel"], [class*="topic-selector__panel"], [class*="at-panel"])):not(img):not(button):not([role="button"]):not([class*="btn"]):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-row="true"]):not(:is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel, [class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-search__panel"], [class*="topic-search__popover"], [class*="topic-search__popup"], [class*="topic-search__dropdown"], [class*="topic-panel"], [class*="topic-selector__panel"], [class*="at-panel"]) *) {
   background: var(--bui-popover-bg) !important;
   background-color: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-btn-secondary-border) !important;
   border-radius: 16px !important;
   color: var(--bui-text-1) !important;
+  -webkit-text-fill-color: var(--bui-text-1) !important;
   box-shadow: var(--bui-glass-shadow) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
 /* Readable dark/light internals for menus, emoji tabs, topic search inputs & @mention lists */
-${S} :is(.bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) input:not([type="checkbox"]):not([type="radio"]) {
+${S} :is(${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) input:not([type="checkbox"]):not([type="radio"]):not([data-bui-moments-topic-pill="true"] *) {
   background-color: var(--bui-btn-secondary-bg) !important;
   border: 1px solid var(--bui-divider) !important;
   border-radius: 8px !important;
@@ -1304,11 +1381,11 @@ ${S} :is(.bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel,
   caret-color: var(--bui-accent) !important;
 }
 
-${S} :is(.bili-dyn-more__menu, .bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li) {
+${S} :is(.bili-dyn-more__menu, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-pill="true"] *) {
   color: var(--bui-text-1) !important;
 }
 
-${S} :is(.bili-dyn-more__menu, .bili-topic-search, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):hover {
+${S} :is(.bili-dyn-more__menu, ${TOPIC_SEARCH_PANELS}, .bili-dyn-topic-panel, .bili-topic-selector__panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):not([data-bui-moments-topic-pill="true"]):not([data-bui-moments-topic-pill="true"] *):hover {
   background: var(--bui-popover-hover) !important;
 }
 

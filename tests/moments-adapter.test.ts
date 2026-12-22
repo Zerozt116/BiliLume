@@ -202,6 +202,75 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     expect(schedBtn.hasAttribute('data-bui-moments-pub-btn')).toBe(false);
   });
 
+  it('tags .bili-topic-search trigger pill inside .bili-topic-selector without wrapping outer row or dropdown items', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing">
+        <div class="bili-dyn-publishing__topic" id="outer-topic-row">
+          <div class="bili-topic-selector" id="topic-selector">
+            <div class="bili-topic-search" id="topic-search">
+              <div class="bili-topic-search__trigger" id="topic-trigger">
+                <svg></svg><span>选择话题</span>
+              </div>
+              <div class="bili-topic-search__panel" id="topic-panel">
+                <div class="bili-topic-search__item" id="dropdown-item">#AI IN ALL!</div>
+              </div>
+            </div>
+            <div class="bili-topic-selector__empty" id="empty-sibling"></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('topic-trigger')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('topic-search')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('topic-selector')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('outer-topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('topic-search')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(document.getElementById('topic-selector')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(document.getElementById('empty-sibling')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(document.getElementById('dropdown-item')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+
+    // Sibling-div structure: <div class="icon"><svg/></div> + <div class="text">选择话题</div>
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing">
+        <div class="bili-topic-selector" id="selector-2">
+          <div class="bili-topic-search" id="search-2">
+            <div class="bili-topic-search__icon"><svg></svg></div>
+            <div class="bili-topic-search__text">选择话题</div>
+          </div>
+          <div class="empty-slot" id="empty-2"></div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('search-2')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('selector-2')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('empty-2')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+
+    // Inline search input mode when user clicks "# 选择话题"
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing">
+        <div class="bili-topic-selector" id="selector-3">
+          <div class="bili-topic-search" id="search-3">
+            <div class="bili-topic-search__input" id="input-pill">
+              <i class="bili-icon-hash"></i>
+              <input type="text" placeholder="搜索话题" />
+            </div>
+          </div>
+          <div class="empty-slot" id="empty-3"></div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document);
+    expect(document.getElementById('input-pill')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('search-3')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('selector-3')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('empty-3')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+  });
+
   it('reads active native moments tab label for video-only sync', () => {
     document.body.innerHTML = `
       <div class="bili-dyn-list-tabs">
@@ -305,6 +374,10 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.dyn-card-opus__title');
     expect(css).toContain('[data-bui-moments-topic-pill="true"]');
     expect(css).toContain('.bili-dyn-publishing__topic:empty');
+    expect(css).toContain('.bili-topic-selector:has(> div, > button, > a)');
+    expect(css).toContain('.bili-topic-search__panel');
+    expect(css).not.toContain('.emoji-box, .bili-topic-search,');
+    expect(css).not.toContain(':not([class*="search"])');
     expect(css).toContain('[data-bui-moments-pub-btn="true"]');
     expect(css).toContain('[data-bui-moments-expand="true"]');
     expect(css).toContain('[data-bui-moments-backtop="true"]');
