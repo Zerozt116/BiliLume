@@ -179,10 +179,19 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-list-tabs__item::after');
     expect(css).toContain('.bili-dyn-item');
     expect(css).toContain(':is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea');
+    expect(css).toContain('.bili-dyn-publishing__input:has(.bili-rich-textarea)');
+    expect(css).toContain('width: fit-content !important');
+    expect(css).toContain('box-sizing: border-box !important');
     expect(css).toContain('.bili-dyn-publishing:is(:hover, :focus-within)');
     expect(css).toContain('z-index: 45 !important');
     expect(css).toContain('.bili-dyn-publishing__submit');
+    expect(css).toContain('.bili-dyn-publishing__footer__pub');
+    expect(css).toContain('.bili-dyn-publishing .bili-button.primary');
     expect(css).toContain('.bili-dyn-up-list__window::before');
+    expect(css).toContain(
+      '.bili-dyn-up-list__item__face.all {\n  background-color: var(--bui-accent-soft) !important;',
+    );
+    expect(css).toContain('.bili-dyn-topic');
     expect(css).toContain('.dyn-card-opus__title');
     expect(css).toContain('.bili-dyn-card-reserve');
     expect(css).toContain('.bili-dyn-publishing__emoji');
