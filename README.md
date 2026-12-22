@@ -6,21 +6,21 @@
     <a href="https://github.com/Zerozt116/BiliLume/releases"><img src="https://img.shields.io/github/v/release/Zerozt116/BiliLume?style=flat-square&color=fb7299" alt="Release" /></a>
     <a href="https://github.com/Zerozt116/BiliLume/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Zerozt116/BiliLume/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/Zerozt116/BiliLume?style=flat-square&color=7c6cf6" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/WXT-Vue%203%20%2B%20TypeScript-38bdf8?style=flat-square" alt="WXT + Vue 3 + TypeScript" />
+    <img src="https://img.shields.io/badge/WXT-React%2019%20%2B%20Tailwind%20v4-38bdf8?style=flat-square" alt="WXT + React 19 + Tailwind CSS v4" />
     <img src="https://img.shields.io/badge/Manifest-MV3%20%2F%20Firefox%20MV2-10b981?style=flat-square" alt="Manifest MV3 / Firefox MV2" />
   </p>
 </div>
 
 ## 简介
 
-**BiliLume** 是一款面向 Bilibili 网页端的现代极简毛玻璃界面扩展，基于 **WXT + Vue 3 + TypeScript** 构建。通过 **Shadow DOM 视图层与原生页面重排协同的双引擎架构**，将首页、视频播放页、个人主页、动态页、搜索页以及个人收藏夹、观看历史与稍后再看统一在通透轻盈的「浮光毛玻璃（Airy Frosted Glass）」视觉语言之下，在焕新全站浏览质感的同时完整保留原生播放与弹幕体验。
+**BiliLume** 是一款面向 Bilibili 网页端的现代极简毛玻璃界面扩展，基于 **WXT + React 19 + Tailwind CSS v4 + Motion + TypeScript** 构建。通过 **Shadow DOM 视图层与原生页面重排协同的双引擎架构**，将首页、视频播放页、个人主页、动态页、搜索页以及个人收藏夹、观看历史与稍后再看统一在通透轻盈的「浮光毛玻璃（Airy Frosted Glass）」视觉语言之下，在焕新全站浏览质感的同时完整保留原生播放与弹幕体验。
 
 ---
 
 ## 核心特性
 
-- **浮光毛玻璃视觉体系**：统一的半透明磨砂层级、柔光折边与细腻景深，支持多档毛玻璃强度自由调节与自定义背景壁纸，结合长列表渲染优化，在高刷屏幕上保持轻盈顺滑。
-- **三段式常驻搜索顶部胶囊**：以清爽的悬浮三段胶囊顶栏释放完整横向视野，将空间留给宽屏视频与卡片网格；集成核心页面直达导航、常驻搜索框、外观调色抽屉与快捷悬停交互。
+- **浮光毛玻璃与 Cult UI 质感交互**：统一的半透明磨砂层级、双层高光折边（Texture Card / Button）与细腻景深，结合方向感知分段指示（Direction-Aware Tabs）、物理弹簧动效（Motion）、多档模糊强度调节与自定义背景壁纸，在高刷屏幕上保持轻盈顺滑。
+- **三段式灵动搜索顶部胶囊**：以清爽的悬浮三段胶囊顶栏释放完整横向视野，将空间留给宽屏视频与卡片网格；集成核心页面直达导航、灵动展开式常驻搜索框（Dynamic Island Search）、外观调色抽屉与浮动面板交互。
 - **OKLCH 感知均匀主题色引擎**：
   - 支持 **浅色 / 深色 / 跟随系统** 三种外观模式。
   - 内置 6 款精选主题预设：**樱粉雾光** (`#FB7299`)、**晴空极光** (`#38BDF8`)、**松石薄荷** (`#10B981`)、**暮光紫罗兰** (`#8B5CF6`)、**琥珀暖阳** (`#F59E0B`)、**极简纯灰** (`#64748B`)。
@@ -73,8 +73,8 @@ npm run build:firefox
 npm run dev              # Chrome / Chromium
 npm run dev:firefox      # Firefox
 
-# 类型检查与单元测试（Vitest + Happy DOM）
-npm run compile          # vue-tsc --noEmit
+# 类型检查与单元测试（Vitest + Testing Library + Happy DOM）
+npm run compile          # tsc --noEmit
 npm test                 # vitest run
 
 # 打包发布用 zip 归档至 dist/
@@ -106,18 +106,19 @@ BiliLume/
 ├── src/
 │   ├── brand.ts                      # 品牌标识常量
 │   ├── adapters/                     # 路由注册表（registry.ts）与六大页面适配器
-│   ├── components/                   # 线性矢量图标（BuiIcon）与动态主题徽标（BuiLogo）
+│   ├── components/                   # 线性矢量图标（BuiIcon）、动态徽标（BuiLogo）与 Cult UI 质感原语（cult/）
 │   ├── stores/                       # 配置 Schema 与跨标签页响应式存储
+│   ├── styles/                       # Tailwind CSS v4 Shadow DOM 样式基座与主题令牌桥接
 │   ├── theme/                        # OKLCH 色彩空间计算、内置预设与主题令牌生成
-│   └── utils/                        # WBI 签名、后台通信、DOM 工具与预览缓存
-└── tests/                            # 单元测试套件（Vitest + Happy DOM）
+│   └── utils/                        # WBI 签名、Shadow DOM 挂载与评论区穿透、后台通信与预览缓存
+└── tests/                            # 单元测试套件（Vitest + React Testing Library + Happy DOM）
 ```
 
 ---
 
 ## 致谢
 
-感谢 [BewlyBewly](https://github.com/BewlyBewly/BewlyBewly) 在 Bilibili 现代毛玻璃界面设计上的启发，以及 [WXT](https://wxt.dev/) 与 [Vue 3](https://vuejs.org/) 开源生态的支持。
+感谢 [BewlyBewly](https://github.com/BewlyBewly/BewlyBewly) 在 Bilibili 现代毛玻璃界面设计上的启发，以及 [WXT](https://wxt.dev/)、[React](https://react.dev/)、[Tailwind CSS](https://tailwindcss.com/) 与 [Cult UI](https://www.cult-ui.com/) 开源生态的支持。
 
 ## 开源许可
 
