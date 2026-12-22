@@ -9,9 +9,17 @@ export const VIDEO_STYLE_ELEMENT_ID = 'bui-video-styles';
 export const COMMENTS_SHADOW_STYLE_ATTR = 'data-bui-comments-shadow';
 export const VIDEO_HEADER_MIN_H_VAR = '--bui-video-header-min-h';
 
-const AUTHOR_PANEL_SELECTOR =
-  '.right-container .up-panel-container, .playlist-container--right .up-panel-container, .up-panel-container, #v_upinfo, .membersinfo-upcard-wrap';
+const AUTHOR_PANEL_PRIORITY_SELECTORS = [
+  '.right-container .up-panel-container',
+  '.playlist-container--right .up-panel-container',
+  '.right-container #v_upinfo',
+  '.right-container .membersinfo-upcard-wrap',
+  '.up-panel-container',
+  '#v_upinfo',
+  '.membersinfo-upcard-wrap',
+];
 const MIN_HEADER_CLEARANCE_PX = 64;
+const NORMAL_MODE_MAX_CLEARANCE_PX = 120;
 const MAX_HEADER_CLEARANCE_PX = 480;
 
 const CLUTTER_LINK_SELECTOR =
@@ -72,13 +80,21 @@ export function tryTriggerAutoWidescreen(doc: Document = document): AutoWidescre
  * are included when synchronizing widescreen player top clearance.
  */
 export function findVideoAuthorPanel(doc: Document = document): HTMLElement | null {
-  const candidate = doc.querySelector<HTMLElement>(AUTHOR_PANEL_SELECTOR);
-  if (!candidate) return null;
-  return candidate.closest<HTMLElement>('.up-panel-container') ?? candidate;
+  for (const selector of AUTHOR_PANEL_PRIORITY_SELECTORS) {
+    const candidate = doc.querySelector<HTMLElement>(selector);
+    if (candidate) {
+      return candidate.closest<HTMLElement>('.up-panel-container') ?? candidate;
+    }
+  }
+  return null;
 }
 
 export function clearVideoHeaderClearance(doc: Document = document): void {
+  const hadValue = Boolean(doc.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR));
   doc.documentElement.style.removeProperty(VIDEO_HEADER_MIN_H_VAR);
+  if (hadValue && isPlayerWidescreen(doc)) {
+    doc.defaultView?.dispatchEvent(new Event('resize'));
+  }
 }
 
 /**
@@ -108,24 +124,32 @@ export function syncVideoHeaderClearance(doc: Document = document): number | nul
             style.position !== 'absolute' &&
             style.position !== 'fixed')
         ) {
-          precedingHeight += h;
+          const marginY =
+            (style ? parseFloat(style.marginTop) || 0 : 0) +
+            (style ? parseFloat(style.marginBottom) || 0 : 0);
+          precedingHeight += h + marginY;
         }
       }
     }
     prev = prev.previousElementSibling;
   }
 
-  const requiredPx = Math.ceil(panelHeight + precedingHeight);
-  if (requiredPx < MIN_HEADER_CLEARANCE_PX || requiredPx > MAX_HEADER_CLEARANCE_PX) {
+  const rawRequiredPx = Math.ceil(panelHeight + precedingHeight);
+  if (rawRequiredPx < MIN_HEADER_CLEARANCE_PX || rawRequiredPx > MAX_HEADER_CLEARANCE_PX) {
     clearVideoHeaderClearance(doc);
     return null;
   }
+
+  const widescreen = isPlayerWidescreen(doc);
+  const requiredPx = widescreen
+    ? rawRequiredPx
+    : Math.min(rawRequiredPx, NORMAL_MODE_MAX_CLEARANCE_PX);
 
   const nextVal = `${requiredPx}px`;
   const prevVal = doc.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR);
   if (prevVal !== nextVal) {
     doc.documentElement.style.setProperty(VIDEO_HEADER_MIN_H_VAR, nextVal);
-    if (isPlayerWidescreen(doc)) {
+    if (widescreen) {
       doc.defaultView?.dispatchEvent(new Event('resize'));
     }
   }
@@ -202,7 +226,7 @@ ${S} .playlist-container {
 }
 
 /* ===== 1. CINEMA PLAYER FRAME (TOP CORNERS SQUARE, BOTTOM CORNERS ROUNDED, ZERO GEOMETRY OVERRIDE) ===== */
-${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) {
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) {
   border-radius: 0 0 16px 16px !important;
   overflow: hidden !important;
   border: 1px solid var(--bui-glass-border) !important;
@@ -210,10 +234,10 @@ ${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen)
 }
 
 ${S}:not([data-bui-fullscreen="true"]) #playerWrap,
-${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen),
-${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-primary-area,
-${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-area,
-${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-wrap {
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player),
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-primary-area,
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-area,
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-wrap {
   border-top-left-radius: 0 !important;
   border-top-right-radius: 0 !important;
 }
@@ -233,15 +257,20 @@ ${S} .bpx-player-container[data-screen="mini"] {
 }
 
 /* Danmaku sending bar in normal / widescreen mode (no backdrop-filter inside player) */
-${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-bar,
-${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-area {
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-area,
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-bar {
   background: var(--bui-glass-bg-elevated) !important;
   color: var(--bui-text-1) !important;
   border-top: 1px solid var(--bui-divider) !important;
   border-radius: 0 0 15px 15px !important;
 }
 
-${S}:not([data-bui-fullscreen="true"]) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]) .bpx-player-video-inputbar {
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-sending-area .bpx-player-sending-bar {
+  background: transparent !important;
+  border-top: none !important;
+}
+
+${S}:not([data-bui-fullscreen="true"]) #bilibili-player:not(.mode-webfullscreen):not(.mode-fullscreen):not(.mini-player) .bpx-player-container:not([data-screen="web"]):not([data-screen="full"]):not([data-screen="mini"]):not(.bpx-state-web-fullscreen) .bpx-player-video-inputbar {
   background: var(--bui-btn-secondary-bg) !important;
   border: 1px solid var(--bui-divider) !important;
   color: var(--bui-text-1) !important;
@@ -275,7 +304,9 @@ ${S} .bpx-player-sending-bar .bpx-player-video-btn-dm:hover {
 /* ===== 2. LEFT COLUMN FROSTED SURFACES (SINGLE-LAYER BLUR) ===== */
 ${S} .video-container-v1 > .left-container,
 ${S} .video-container-v1 > .right-container,
-${S} .right-container > .right-container-inner {
+${S} .right-container > .right-container-inner,
+${S} .playlist-container--left,
+${S} .playlist-container--right {
   margin-top: 0 !important;
 }
 
@@ -435,13 +466,7 @@ ${S} .comment-container {
 }
 
 /* Opaque-frosted surface for light-DOM comment emoji pickers (no nested backdrop-filter) */
-${S} .emoji-panel,
-${S} .emoji-box,
-${S} .emoji-wrap,
-${S} .comment-emoji-box,
-${S} .bili-emoji,
-${S} .bili-emoji-picker,
-${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is([class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]):not(button):not([role="button"]):not([class*="btn"]) {
+${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker, [class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]):not(img):not(button):not([role="button"]):not([class*="btn"]):not(:is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker, [class*="emoji-panel"], [class*="emoji-picker"], [class*="emoji-box"]) *) {
   background: var(--bui-popover-bg) !important;
   background-color: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-glass-border) !important;
@@ -452,7 +477,7 @@ ${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is([class*="emoji-p
   -webkit-backdrop-filter: none !important;
 }
 
-${S} :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker) :is(.emoji-tabs, .emoji-tab-wrap, .tabs, .tab-bar) {
+${S} :is(#commentapp, #comment, .comment-m-v1, .bb-comment) :is(.emoji-panel, .emoji-box, .comment-emoji-box, .bili-emoji-picker) :is(.emoji-tabs, .emoji-tab-wrap, .tabs, .tab-bar) {
   background: var(--bui-popover-subtle) !important;
   border-top: 1px solid var(--bui-divider) !important;
 }
@@ -558,8 +583,19 @@ ${S} ${SEND_MSG_SEL}:not(:first-child) {
   margin-left: 8px !important;
 }
 
-${S} ${SEND_MSG_SEL}:first-child {
+${S} ${SEND_MSG_SEL}:first-child:not(:only-child) {
   margin-left: 0 !important;
+}
+
+${S} ${SEND_MSG_SEL} ${SEND_MSG_SEL} {
+  display: inline-flex !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
 }
 
 ${S} ${SEND_MSG_SEL}:is(:hover, :focus-visible) {
@@ -669,7 +705,7 @@ ${S} :is(#arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1) :is(#
 ${S} :is(#v_desc, .video-desc-container) :is(#v_desc, .video-desc-container),
 ${S} :is(#v_tag, .video-tag-container) :is(#v_tag, .video-tag-container),
 ${S} :is(#commentapp, #comment, .comment-m-v1) :is(#commentapp, #comment, .comment-m-v1),
-${S} :is(#v_upinfo, .up-panel-container, .up-info-container) :is(#v_upinfo, .up-panel-container, .up-info-container, .membersinfo-upcard-wrap, .members-info-container, .members-info-v1),
+${S} :is(#v_upinfo, .up-panel-container, .up-info-container, .membersinfo-upcard-wrap) :is(#v_upinfo, .up-panel-container, .up-info-container, .membersinfo-upcard-wrap, .members-info-container, .members-info-v1),
 ${S} :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1) :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1),
 ${S} :is(.playlist-video-action-list-container, .action-list-container) :is(.playlist-video-action-list-container, .action-list-container),
 ${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-container, .recommend-list-v1) {
@@ -776,7 +812,8 @@ ${S} .bili-dialog-m .box * {
   border-color: var(--bui-divider);
 }
 
-${S} :is(#viewbox_report, .video-info-container, #arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1, #v_upinfo, .up-panel-container, .video-pod, .recommend-list-v1) :is(.vui_popover-content, .van-popover, .van-popper, .video-share-popover) {
+${S} :is(#viewbox_report, .video-info-container, #arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1, #commentapp, #comment, .comment-m-v1, #v_upinfo, .up-panel-container, .video-pod, .recommend-list-v1) :is(.vui_popover-content, .van-popover, .van-popper, .video-share-popover, [role="dialog"]) {
+  background: var(--bui-popover-bg) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

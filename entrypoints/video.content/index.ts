@@ -21,6 +21,9 @@ import './style.css';
 const AUTO_WIDE_MAX_ATTEMPTS = 16;
 const AUTO_WIDE_MAX_CLICKS = 3;
 const AUTO_WIDE_INTERVAL_MS = 300;
+const PLAYER_SCREEN_RE =
+  /(?:bilibili-player|bpx-player-container|mode-widescreen|mode-webfullscreen|mode-fullscreen|player-full-win|webscreen-fix|squirtle)/i;
+const COMMENTS_HOVER_THROTTLE_MS = 180;
 
 export default defineContentScript({
   matches: ['*://www.bilibili.com/*'],
@@ -44,6 +47,9 @@ export default defineContentScript({
     let appliedAutoWideKey = '';
     let autoWideTimer: number | null = null;
     let commentsShadowTimer: number | null = null;
+    let commentsShadowLateTimer: number | null = null;
+    let commentsRafId: number | null = null;
+    let lastCommentsHoverAt = 0;
     let rafId: number | null = null;
     let fsRafId: number | null = null;
     let observerConnected = false;
@@ -143,6 +149,9 @@ export default defineContentScript({
     const syncFullscreenNow = () => {
       if (!videoActive) return;
       state.isFullscreen = isPlayerFullscreen(document);
+      if (!videoNativePeek) {
+        syncVideoHeaderClearance(document);
+      }
     };
 
     const scheduleFullscreenSync = () => {
@@ -153,22 +162,55 @@ export default defineContentScript({
       });
     };
 
-    const domObserver = new MutationObserver(() => {
-      scheduleFullscreenSync();
-      scheduleTag();
+    const domObserver = new MutationObserver((records) => {
+      let needsScreenSync = false;
+      let needsTagSync = false;
+
+      for (const rec of records) {
+        if (rec.type === 'attributes') {
+          if (
+            rec.attributeName === 'data-screen' ||
+            rec.target === document.body ||
+            rec.target === document.documentElement ||
+            (rec.target instanceof Element &&
+              PLAYER_SCREEN_RE.test(`${rec.target.id} ${String(rec.target.className)}`))
+          ) {
+            needsScreenSync = true;
+          }
+          continue;
+        }
+
+        if (rec.type === 'childList') {
+          if (
+            rec.target instanceof Element &&
+            rec.target.closest('#bilibili-player, .bpx-player-container')
+          ) {
+            continue;
+          }
+          needsTagSync = true;
+        }
+      }
+
+      if (needsScreenSync) scheduleFullscreenSync();
+      if (needsTagSync) scheduleTag();
     });
 
-    const onCommentsInteraction = (e: Event) => {
-      if (!videoActive || videoNativePeek) return;
-      const commentsHost = findCommentsHostInComposedPath(e);
-      if (!commentsHost) return;
-      window.requestAnimationFrame(() => {
+    const scheduleCommentsShadowPass = (commentsHost: Element, includeDelayed = true) => {
+      if (commentsRafId !== null) {
+        window.cancelAnimationFrame(commentsRafId);
+      }
+      commentsRafId = window.requestAnimationFrame(() => {
+        commentsRafId = null;
         if (videoActive && !videoNativePeek) {
           injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
         }
       });
+      if (!includeDelayed) return;
       if (commentsShadowTimer !== null) {
         window.clearTimeout(commentsShadowTimer);
+      }
+      if (commentsShadowLateTimer !== null) {
+        window.clearTimeout(commentsShadowLateTimer);
       }
       commentsShadowTimer = window.setTimeout(() => {
         commentsShadowTimer = null;
@@ -176,6 +218,29 @@ export default defineContentScript({
           injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
         }
       }, 80);
+      commentsShadowLateTimer = window.setTimeout(() => {
+        commentsShadowLateTimer = null;
+        if (videoActive && !videoNativePeek) {
+          injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
+        }
+      }, 260);
+    };
+
+    const onCommentsInteraction = (e: Event) => {
+      if (!videoActive || videoNativePeek) return;
+      const commentsHost = findCommentsHostInComposedPath(e);
+      if (!commentsHost) return;
+      scheduleCommentsShadowPass(commentsHost, true);
+    };
+
+    const onCommentsPointerOver = (e: Event) => {
+      if (!videoActive || videoNativePeek) return;
+      const now = Date.now();
+      if (now - lastCommentsHoverAt < COMMENTS_HOVER_THROTTLE_MS) return;
+      const commentsHost = findCommentsHostInComposedPath(e);
+      if (!commentsHost) return;
+      lastCommentsHoverAt = now;
+      scheduleCommentsShadowPass(commentsHost, false);
     };
 
     const connectObserver = () => {
@@ -188,6 +253,7 @@ export default defineContentScript({
       });
       document.addEventListener('click', onCommentsInteraction, true);
       document.addEventListener('focusin', onCommentsInteraction, true);
+      document.addEventListener('pointerover', onCommentsPointerOver, true);
       observerConnected = true;
     };
 
@@ -196,11 +262,20 @@ export default defineContentScript({
         domObserver.disconnect();
         document.removeEventListener('click', onCommentsInteraction, true);
         document.removeEventListener('focusin', onCommentsInteraction, true);
+        document.removeEventListener('pointerover', onCommentsPointerOver, true);
         observerConnected = false;
+      }
+      if (commentsRafId !== null) {
+        window.cancelAnimationFrame(commentsRafId);
+        commentsRafId = null;
       }
       if (commentsShadowTimer !== null) {
         window.clearTimeout(commentsShadowTimer);
         commentsShadowTimer = null;
+      }
+      if (commentsShadowLateTimer !== null) {
+        window.clearTimeout(commentsShadowLateTimer);
+        commentsShadowLateTimer = null;
       }
       disconnectUpPanelObserver();
       if (rafId !== null) {
@@ -304,6 +379,7 @@ export default defineContentScript({
     mediaQuery.addEventListener('change', onMediaChange);
 
     ctx.onInvalidated(() => {
+      videoActive = false;
       stopWatch();
       clearAutoWideTimer();
       disconnectObserver();

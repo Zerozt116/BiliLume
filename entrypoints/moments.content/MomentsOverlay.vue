@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   buildMomentsStyleCss,
+  clearMomentsItemTags,
   hasMomentsVideoTab,
   MOMENTS_STYLE_ELEMENT_ID,
   removeMomentsCommentsShadowStyles,
@@ -68,6 +69,7 @@ function toggleNativePeek() {
   if (nativePeek.value) {
     document.documentElement.dataset.buiMomentsNative = 'true';
     document.documentElement.dataset.buiNativePeek = 'true';
+    clearMomentsItemTags(document);
     removeMomentsCommentsShadowStyles(document);
     if (videoOnly.value) {
       videoOnly.value = false;

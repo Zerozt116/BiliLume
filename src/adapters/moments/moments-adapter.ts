@@ -81,6 +81,16 @@ export function removeMomentsCommentsShadowStyles(doc: Document = document): voi
   removeCommentsShadowStyles(doc, MOMENTS_COMMENTS_SHADOW_ATTR);
 }
 
+export function clearMomentsItemTags(doc: Document = document): void {
+  const tagged = doc.querySelectorAll<HTMLElement>(
+    '[data-bui-moments-nonvideo], [data-bui-moments-ad]',
+  );
+  for (const el of Array.from(tagged)) {
+    el.removeAttribute('data-bui-moments-nonvideo');
+    el.removeAttribute('data-bui-moments-ad');
+  }
+}
+
 /**
  * Removes all injected moments styles, tags, and <bili-comments> ShadowRoot styles.
  */
@@ -93,14 +103,7 @@ export function untagMomentsDomStructure(doc: Document = document): void {
   doc.documentElement.removeAttribute('data-bui-moments-video-only');
   doc.getElementById(MOMENTS_STYLE_ELEMENT_ID)?.remove();
 
-  const tagged = doc.querySelectorAll<HTMLElement>(
-    '[data-bui-moments-nonvideo], [data-bui-moments-ad]',
-  );
-  for (const el of Array.from(tagged)) {
-    el.removeAttribute('data-bui-moments-nonvideo');
-    el.removeAttribute('data-bui-moments-ad');
-  }
-
+  clearMomentsItemTags(doc);
   removeMomentsCommentsShadowStyles(doc);
 }
 
@@ -182,6 +185,7 @@ ${S} .bili-dyn-detail {
 /* ===== 3. COMPOSER, HORIZONTAL UP AVATAR STRIP & STICKY CATEGORY TABS ===== */
 ${S} .bili-dyn-publishing,
 ${S} .bili-dyn-up-list {
+  position: relative !important;
   background: var(--bui-glass-bg) !important;
   backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
   -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
@@ -191,6 +195,15 @@ ${S} .bili-dyn-up-list {
   margin-bottom: 14px !important;
   color: var(--bui-text-1) !important;
   box-sizing: border-box !important;
+}
+
+/* Elevate stacking context when interacting with composer/UP-strip popovers above sticky tabs (z-index: 30) */
+${S} .bili-dyn-publishing:is(:hover, :focus-within) {
+  z-index: 45 !important;
+}
+
+${S} .bili-dyn-up-list:is(:hover, :focus-within) {
+  z-index: 35 !important;
 }
 
 ${S} .bili-dyn-publishing {
@@ -208,10 +221,8 @@ ${S} .bili-dyn-publishing__header {
   color: var(--bui-text-1) !important;
 }
 
-/* Topic selector pill ("选择话题") inside composer */
-${S} .bili-dyn-publishing__topic,
-${S} .bili-topic-selector,
-${S} .bili-dyn-publishing [class*="topic-select"] {
+/* Topic selector pill ("选择话题") inside composer (root-only, never inner BEM children) */
+${S} :is(.bili-dyn-publishing__topic, .bili-topic-selector, .bili-dyn-publishing [class*="topic-select"]):not(:is(.bili-dyn-publishing__topic, .bili-topic-selector, [class*="topic-select"]) *) {
   background: var(--bui-btn-secondary-bg) !important;
   background-color: var(--bui-btn-secondary-bg) !important;
   border: 1px solid var(--bui-divider) !important;
@@ -221,11 +232,7 @@ ${S} .bili-dyn-publishing [class*="topic-select"] {
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
 }
 
-${S} .bili-dyn-publishing__topic:hover,
-${S} .bili-topic-selector:hover,
-${S} .bili-dyn-publishing [class*="topic-select"]:hover,
-${S} .bili-dyn-publishing__topic.active,
-${S} .bili-topic-selector.active {
+${S} :is(.bili-dyn-publishing__topic, .bili-topic-selector, .bili-dyn-publishing [class*="topic-select"]):not(:is(.bili-dyn-publishing__topic, .bili-topic-selector, [class*="topic-select"]) *):is(:hover, .active) {
   background: var(--bui-accent-soft) !important;
   border-color: var(--bui-accent-border) !important;
   color: var(--bui-accent) !important;
@@ -237,7 +244,7 @@ ${S} :is(.bili-dyn-publishing__topic, .bili-topic-selector) :is(span, div, p) {
   -webkit-text-fill-color: inherit !important;
 }
 
-/* Composer title & rich-text editor box (high-contrast in dark & light themes) */
+/* Composer & Repost-modal title and rich-text editor box (high-contrast in dark & light themes) */
 ${S} .bili-dyn-publishing__title,
 ${S} .bili-dyn-publishing__title input {
   background: transparent !important;
@@ -246,7 +253,7 @@ ${S} .bili-dyn-publishing__title input {
   -webkit-text-fill-color: var(--bui-text-1) !important;
 }
 
-${S} .bili-dyn-publishing .bili-rich-textarea,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea,
 ${S} .bili-dyn-publishing__input {
   background: var(--bui-btn-secondary-bg) !important;
   background-color: var(--bui-btn-secondary-bg) !important;
@@ -257,19 +264,19 @@ ${S} .bili-dyn-publishing__input {
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease !important;
 }
 
-${S} .bili-dyn-publishing .bili-rich-textarea:focus-within,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea:focus-within,
 ${S} .bili-dyn-publishing__input:focus-within {
   background: var(--bui-glass-bg-elevated) !important;
   border-color: var(--bui-accent-border) !important;
   box-shadow: 0 0 0 3px var(--bui-accent-soft) !important;
 }
 
-${S} .bili-dyn-publishing .bili-rich-textarea__inner,
-${S} .bili-dyn-publishing .bili-rich-textarea__inner *,
-${S} .bili-dyn-publishing [contenteditable],
-${S} .bili-dyn-publishing [contenteditable] *,
-${S} .bili-dyn-publishing textarea,
-${S} .bili-dyn-publishing input {
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea__inner,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea__inner *,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) [contenteditable],
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) [contenteditable] *,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) textarea,
+${S} :is(.bili-rich-textarea, .bili-dyn-publishing__input) input:not([type="checkbox"]):not([type="radio"]) {
   background: transparent !important;
   border-color: transparent !important;
   color: var(--bui-text-1) !important;
@@ -277,38 +284,38 @@ ${S} .bili-dyn-publishing input {
   caret-color: var(--bui-accent) !important;
 }
 
-${S} .bili-dyn-publishing .bili-rich-textarea :is([class*="topic"], [class*="at"], a) {
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea :is([class*="topic"], [class*="at"], a) {
   color: var(--bui-accent) !important;
   -webkit-text-fill-color: var(--bui-accent) !important;
 }
 
-${S} .bili-dyn-publishing .bili-rich-textarea__inner::before,
-${S} .bili-dyn-publishing .bili-rich-textarea__inner:empty::before,
-${S} .bili-dyn-publishing .bili-rich-textarea [data-placeholder]::before,
-${S} .bili-dyn-publishing textarea::placeholder,
-${S} .bili-dyn-publishing input::placeholder,
-${S} .bili-dyn-publishing [class*="placeholder"] {
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea__inner::before,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea__inner:empty::before,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea [data-placeholder]::before,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) textarea::placeholder,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) input::placeholder,
+${S} :is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) [class*="placeholder"] {
   color: var(--bui-text-2) !important;
   -webkit-text-fill-color: var(--bui-text-2) !important;
   opacity: 0.82 !important;
 }
 
 /* Composer toolbar icons, word counter, visibility setting & submit button */
-${S} .bili-dyn-publishing__action,
+${S} .bili-dyn-publishing__action:not(.submit):not([class*="submit"]),
 ${S} .bili-dyn-publishing__launcher,
 ${S} .bili-dyn-publishing__setting,
 ${S} .bili-dyn-publishing__tools [class*="icon"],
-${S} .bili-dyn-publishing__tools button {
+${S} .bili-dyn-publishing__tools button:not(.submit):not([class*="submit"]):not(.bili-button--primary) {
   color: var(--bui-text-2) !important;
   -webkit-text-fill-color: var(--bui-text-2) !important;
   transition: color 0.15s ease, background 0.15s ease !important;
 }
 
-${S} .bili-dyn-publishing__action:hover,
-${S} .bili-dyn-publishing__action.active,
+${S} .bili-dyn-publishing__action:not(.submit):not([class*="submit"]):hover,
+${S} .bili-dyn-publishing__action:not(.submit):not([class*="submit"]).active,
 ${S} .bili-dyn-publishing__launcher:hover,
 ${S} .bili-dyn-publishing__setting:hover,
-${S} .bili-dyn-publishing__tools button:hover {
+${S} .bili-dyn-publishing__tools button:not(.submit):not([class*="submit"]):not(.bili-button--primary):hover {
   color: var(--bui-accent) !important;
   -webkit-text-fill-color: var(--bui-accent) !important;
   background: var(--bui-accent-soft) !important;
@@ -322,16 +329,17 @@ ${S} .bili-dyn-publishing [class*="char-count"] {
   -webkit-text-fill-color: var(--bui-text-3) !important;
 }
 
-${S} .bili-dyn-publishing svg {
+/* Scoped SVG currentColor sync on composer toolbar/topic buttons only (preserves transparent hitboxes & upload delete badges) */
+${S} :is(.bili-dyn-publishing__action:not(.submit):not([class*="submit"]), .bili-dyn-publishing__launcher, .bili-dyn-publishing__setting, .bili-dyn-publishing__tools button:not(.submit):not([class*="submit"]):not(.bili-button--primary), .bili-dyn-publishing__topic, .bili-topic-selector) svg {
   color: currentColor !important;
 }
 
-${S} .bili-dyn-publishing svg [fill]:not([fill="none"]),
-${S} .bili-dyn-publishing svg:not([fill="none"]) path:not([fill="none"]):not([stroke]) {
+${S} :is(.bili-dyn-publishing__action:not(.submit):not([class*="submit"]), .bili-dyn-publishing__launcher, .bili-dyn-publishing__setting, .bili-dyn-publishing__tools button:not(.submit):not([class*="submit"]):not(.bili-button--primary), .bili-dyn-publishing__topic, .bili-topic-selector) svg [fill]:not([fill="none"]):not([fill="transparent"]),
+${S} :is(.bili-dyn-publishing__action:not(.submit):not([class*="submit"]), .bili-dyn-publishing__launcher, .bili-dyn-publishing__setting, .bili-dyn-publishing__tools button:not(.submit):not([class*="submit"]):not(.bili-button--primary), .bili-dyn-publishing__topic, .bili-topic-selector) svg:not([fill="none"]) path:not([fill="none"]):not([fill="transparent"]):not([stroke]) {
   fill: currentColor !important;
 }
 
-${S} .bili-dyn-publishing svg [stroke]:not([stroke="none"]) {
+${S} :is(.bili-dyn-publishing__action:not(.submit):not([class*="submit"]), .bili-dyn-publishing__launcher, .bili-dyn-publishing__setting, .bili-dyn-publishing__tools button:not(.submit):not([class*="submit"]):not(.bili-button--primary), .bili-dyn-publishing__topic, .bili-topic-selector) svg [stroke]:not([stroke="none"]):not([stroke="transparent"]) {
   stroke: currentColor !important;
 }
 
@@ -386,8 +394,14 @@ ${S} .bili-dyn-up-list__mask {
   display: none !important;
 }
 
-${S} .bili-dyn-up-list__nav,
-${S} .bili-dyn-up-list [class*="up-list__nav"],
+${S} .bili-dyn-up-list__nav:has(button, [class*="btn"]) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+${S} .bili-dyn-up-list__nav:not(:has(button, [class*="btn"])),
+${S} .bili-dyn-up-list__nav__btn,
 ${S} .bili-dyn-up-list__btn {
   background: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-glass-border) !important;
@@ -492,9 +506,7 @@ ${S} .bili-dyn-list-tabs__item::before {
 }
 
 /* ===== 4. CENTERED FROSTED DYNAMIC CARDS (SINGLE-LAYER BLUR, 120HZ) ===== */
-${S} .bili-dyn-list-notification,
-${S} .bili-dyn-new-notice,
-${S} [class*="dyn-list-notification"] {
+${S} :is(.bili-dyn-list-notification, .bili-dyn-new-notice, [class*="dyn-list-notification"]):not(:is(.bili-dyn-list-notification, .bili-dyn-new-notice, [class*="dyn-list-notification"]) *) {
   background: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-accent-border) !important;
   border-radius: 999px !important;
@@ -511,6 +523,11 @@ ${S} .bili-dyn-list__status {
   color: var(--bui-text-3) !important;
 }
 
+${S} .bili-dyn-list__item,
+${S} .bili-dyn-item {
+  position: relative !important;
+}
+
 ${S} .bili-dyn-item {
   background: var(--bui-glass-bg) !important;
   backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px))) !important;
@@ -521,6 +538,11 @@ ${S} .bili-dyn-item {
   margin-bottom: 14px !important;
   color: var(--bui-text-1) !important;
   transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+/* Keep hovered/focused dynamic card menus & inline comment pickers above later sibling cards */
+${S} :is(.bili-dyn-list__item, .bili-dyn-item):is(:hover, :focus-within) {
+  z-index: 25 !important;
 }
 
 ${S} .bili-dyn-item:hover {
@@ -609,8 +631,8 @@ ${S} :is(.bili-dyn-card-video, .bili-dyn-card-pgc, .bili-dyn-card-article, .bili
   border-color: var(--bui-accent-border) !important;
 }
 
-/* Neutralize hardcoded white/light inner card bodies so dark-mode text is always legible */
-${S} [class*="bili-dyn-card-"] :is([class*="__body"], [class*="__info"], [class*="__content"], [class*="__main"]) {
+/* Neutralize hardcoded white/light inner card bodies while preserving cover scrims, badges, buttons & vote option bars */
+${S} :is([class*="bili-dyn-card-"], .dyn-card-opus, .dyn-reserve, .dyn-vote, .dyn-goods, .bili-dyn-upower-lottery, .dyn-upower-lottery) :is([class*="__body"], [class*="__info"], [class*="__content"], [class*="__main"]):not([class*="cover"]):not([class*="mask"]):not([class*="badge"]):not([class*="option"]):not([class*="progress"]):not([class*="bar"]):not([class*="btn"]) {
   background: transparent !important;
   background-color: transparent !important;
 }
@@ -627,38 +649,34 @@ ${S} .bili-dyn-card-video:hover .bili-dyn-card-video__cover img {
   transform: scale(1.03);
 }
 
-${S} .bili-dyn-card-video__title,
-${S} .bili-dyn-card-pgc__title,
-${S} .bili-dyn-card-article__title,
-${S} .bili-dyn-card-common__title,
-${S} .bili-dyn-card-live__title,
-${S} .bili-dyn-card-reserve__title,
-${S} .dyn-reserve__title,
-${S} .bili-dyn-card-vote__title,
-${S} .dyn-vote__title {
+${S} :is([class*="bili-dyn-card-"], .dyn-card-opus, .dyn-reserve, .dyn-vote, .dyn-goods, .bili-dyn-upower-lottery, .dyn-upower-lottery) [class*="__title"] {
   color: var(--bui-text-1) !important;
 }
 
-${S} .bili-dyn-card-video__desc,
-${S} .bili-dyn-card-video__stat,
-${S} .bili-dyn-card-pgc__desc,
-${S} .bili-dyn-card-article__desc,
-${S} .bili-dyn-card-common__desc,
-${S} .bili-dyn-card-live__desc,
-${S} .bili-dyn-card-reserve__desc,
-${S} .dyn-reserve__desc,
-${S} .bili-dyn-card-vote__desc,
-${S} .dyn-vote__desc {
+${S} :is([class*="bili-dyn-card-"], .dyn-card-opus, .dyn-reserve, .dyn-vote, .dyn-goods, .bili-dyn-upower-lottery, .dyn-upower-lottery) :is([class*="__desc"], [class*="__stat"], [class*="__sub"], [class*="__author"], [class*="__count"], [class*="__price"]) {
   color: var(--bui-text-2) !important;
 }
 
-/* Topic / game / location tag pills on dynamic cards */
+${S} :is(.bili-dyn-card-vote, .dyn-vote) :is([class*="option"], [class*="choice"]):not(:is([class*="option"], [class*="choice"]) *) {
+  background: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 10px !important;
+  color: var(--bui-text-1) !important;
+}
+
+/* Topic / game / location tag pills & rectangular attachment bars on dynamic cards */
 ${S} .bili-dyn-tag,
-${S} .dyn-tag,
-${S} .bili-dyn-item [class*="additional-bar"] {
+${S} .dyn-tag {
   background: var(--bui-btn-secondary-bg) !important;
   border: 1px solid var(--bui-divider) !important;
   border-radius: 999px !important;
+  color: var(--bui-text-2) !important;
+}
+
+${S} .bili-dyn-item [class*="additional-bar"]:not([class*="additional-bar"] *) {
+  background: var(--bui-btn-secondary-bg) !important;
+  border: 1px solid var(--bui-divider) !important;
+  border-radius: 12px !important;
   color: var(--bui-text-2) !important;
 }
 
@@ -736,16 +754,7 @@ ${S} [role="dialog"] {
   box-shadow: var(--bui-glass-shadow) !important;
 }
 
-${S} .bili-emoji-picker,
-${S} .bili-dyn-emoji,
-${S} .bili-dyn-publishing__emoji,
-${S} .emoji-panel,
-${S} .emoji-box,
-${S} .bili-topic-search,
-${S} .bili-dyn-topic-panel,
-${S} .bili-at-popup,
-${S} .bili-dyn-at-panel,
-${S} :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-panel"], [class*="at-panel"]):not(button):not([role="button"]):not([class*="btn"]) {
+${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-topic-search, .bili-dyn-topic-panel, .bili-at-popup, .bili-dyn-at-panel, :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-panel"], [class*="at-panel"])):not(img):not(button):not([role="button"]):not([class*="btn"]):not(:is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box, .bili-topic-search, .bili-dyn-topic-panel, .bili-at-popup, .bili-dyn-at-panel, [class*="emoji-picker"], [class*="emoji-panel"], [class*="topic-panel"], [class*="at-panel"]) *) {
   background: var(--bui-popover-bg) !important;
   background-color: var(--bui-popover-bg) !important;
   border: 1px solid var(--bui-glass-border) !important;
@@ -756,8 +765,21 @@ ${S} :is(.bili-dyn-publishing, .bili-dyn-item__panel) :is([class*="emoji-picker"
   -webkit-backdrop-filter: none !important;
 }
 
-${S} .bili-dyn-item :is(.bili-dyn-more__menu, .vui_popover-content),
-${S} .bili-dyn-publishing :is(.vui_popover-content, .bili-dyn-more__menu) {
+/* Readable dark/light internals for menus, emoji tabs, topic search & @mention lists */
+${S} :is(.bili-dyn-more__menu, .bili-topic-search, .bili-dyn-topic-panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li) {
+  color: var(--bui-text-1) !important;
+}
+
+${S} :is(.bili-dyn-more__menu, .bili-topic-search, .bili-dyn-topic-panel, .bili-at-popup, .bili-dyn-at-panel) :is([class*="__item"], [class*="item"], li):hover {
+  background: var(--bui-popover-hover) !important;
+}
+
+${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoji-panel, .emoji-box) :is([class*="__tabs"], .tabs, .tab-bar) {
+  background: var(--bui-popover-subtle) !important;
+  border-top: 1px solid var(--bui-divider) !important;
+}
+
+${S} :is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, [role="dialog"]) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

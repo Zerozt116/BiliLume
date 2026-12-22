@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildMomentsStyleCss,
+  clearMomentsItemTags,
   hasMomentsVideoTab,
   MOMENTS_COMMENTS_SHADOW_ATTR,
   MOMENTS_STYLE_ELEMENT_ID,
@@ -82,7 +83,10 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     tagMomentsDomStructure(document);
     expect(document.getElementById('ad-post')?.getAttribute('data-bui-moments-ad')).toBeNull();
 
-    // Native Peek cleanup removes ShadowRoot styles recursively
+    // Native Peek cleanup removes ShadowRoot styles recursively & clears item tags
+    clearMomentsItemTags(document);
+    expect(document.querySelector('[data-bui-moments-nonvideo]')).toBeNull();
+    expect(document.querySelector('[data-bui-moments-ad]')).toBeNull();
     removeMomentsCommentsShadowStyles(document);
     expect(shadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
     expect(pickerShadow.querySelector(`style[${MOMENTS_COMMENTS_SHADOW_ATTR}]`)).toBeNull();
@@ -174,7 +178,9 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-list-tabs__highlight');
     expect(css).toContain('.bili-dyn-list-tabs__item::after');
     expect(css).toContain('.bili-dyn-item');
-    expect(css).toContain('.bili-dyn-publishing .bili-rich-textarea');
+    expect(css).toContain(':is(.bili-dyn-publishing, .bili-modal, .bili-dyn-forward) .bili-rich-textarea');
+    expect(css).toContain('.bili-dyn-publishing:is(:hover, :focus-within)');
+    expect(css).toContain('z-index: 45 !important');
     expect(css).toContain('.bili-dyn-publishing__submit');
     expect(css).toContain('.bili-dyn-up-list__window::before');
     expect(css).toContain('.dyn-card-opus__title');
@@ -185,7 +191,21 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-content__orig');
     expect(css).toContain('[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"]');
     expect(css).toContain('[data-bui-moments-ad="true"]');
-    expect(css).toContain('.bili-dyn-item :is(.bili-dyn-more__menu, .vui_popover-content)');
+    expect(css).toContain(
+      ':is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, [role="dialog"])',
+    );
+  });
+
+  it('preserves data-bui-native-peek owned by another page while clearing it when owned by moments', () => {
+    document.documentElement.dataset.buiHomeNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+    untagMomentsDomStructure(document);
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+
+    document.documentElement.removeAttribute('data-bui-home-native');
+    document.documentElement.dataset.buiMomentsNative = 'true';
+    untagMomentsDomStructure(document);
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
   });
 
   it('detects whether native .bili-dyn-list-tabs includes a 视频投稿 tab for single-UP sub-feed safety', () => {

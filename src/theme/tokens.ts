@@ -239,14 +239,30 @@ export function buildHostThemeCss(
     '--brand_pink_thin: var(--bui-accent-soft);',
   ].join('');
 
+  const sharedVars: Record<string, string> = {};
+  const lightOnlyVars: Record<string, string> = {};
+  const darkOnlyVars: Record<string, string> = {};
+  for (const [k, lightVal] of Object.entries(lightPalette.vars)) {
+    const darkVal = darkPalette.vars[k];
+    if (darkVal === lightVal) {
+      sharedVars[k] = lightVal;
+    } else {
+      lightOnlyVars[k] = lightVal;
+      if (darkVal !== undefined) {
+        darkOnlyVars[k] = darkVal;
+      }
+    }
+  }
+
   return `
-html[data-bui-active="true"][data-bui-theme="light"] {
-${serializeVars(lightPalette.vars)}
-  color-scheme: light;
+html[data-bui-active="true"] {
+${serializeVars(sharedVars)}
 }
-html[data-bui-active="true"][data-bui-theme="dark"] {
-${serializeVars(darkPalette.vars)}
-  color-scheme: dark;
+html[data-bui-active="true"][data-bui-theme="light"]:not([data-bui-native-peek="true"]) {
+${serializeVars(lightOnlyVars)}color-scheme: light;
+}
+html[data-bui-active="true"][data-bui-theme="dark"]:not([data-bui-native-peek="true"]) {
+${serializeVars(darkOnlyVars)}color-scheme: dark;
 }
 html[data-bui-active="true"]:not([data-bui-native-peek="true"]) {
 ${nativeBridge}

@@ -32,9 +32,14 @@ export default defineContentScript({
     let momentsActive = false;
     let momentsNativePeek = false;
     let commentsShadowTimer: number | null = null;
+    let commentsShadowLateTimer: number | null = null;
+    let commentsRafId: number | null = null;
+    let lastCommentsHoverAt = 0;
     let rafId: number | null = null;
     let observerConnected = false;
     let mounted = false;
+
+    const COMMENTS_HOVER_THROTTLE_MS = 180;
 
     const scheduleTag = () => {
       if (!momentsActive || momentsNativePeek || rafId !== null) return;
@@ -61,17 +66,22 @@ export default defineContentScript({
       }
     };
 
-    const onCommentsInteraction = (e: Event) => {
-      if (!momentsActive || momentsNativePeek) return;
-      const commentsHost = findCommentsHostInComposedPath(e);
-      if (!commentsHost) return;
-      window.requestAnimationFrame(() => {
+    const scheduleCommentsShadowPass = (commentsHost: Element, includeDelayed = true) => {
+      if (commentsRafId !== null) {
+        window.cancelAnimationFrame(commentsRafId);
+      }
+      commentsRafId = window.requestAnimationFrame(() => {
+        commentsRafId = null;
         if (momentsActive && !momentsNativePeek) {
           injectCommentsShadowSubtree(commentsHost, document, MOMENTS_COMMENTS_SHADOW_ATTR);
         }
       });
+      if (!includeDelayed) return;
       if (commentsShadowTimer !== null) {
         window.clearTimeout(commentsShadowTimer);
+      }
+      if (commentsShadowLateTimer !== null) {
+        window.clearTimeout(commentsShadowLateTimer);
       }
       commentsShadowTimer = window.setTimeout(() => {
         commentsShadowTimer = null;
@@ -79,6 +89,29 @@ export default defineContentScript({
           injectCommentsShadowSubtree(commentsHost, document, MOMENTS_COMMENTS_SHADOW_ATTR);
         }
       }, 80);
+      commentsShadowLateTimer = window.setTimeout(() => {
+        commentsShadowLateTimer = null;
+        if (momentsActive && !momentsNativePeek) {
+          injectCommentsShadowSubtree(commentsHost, document, MOMENTS_COMMENTS_SHADOW_ATTR);
+        }
+      }, 260);
+    };
+
+    const onCommentsInteraction = (e: Event) => {
+      if (!momentsActive || momentsNativePeek) return;
+      const commentsHost = findCommentsHostInComposedPath(e);
+      if (!commentsHost) return;
+      scheduleCommentsShadowPass(commentsHost, true);
+    };
+
+    const onCommentsPointerOver = (e: Event) => {
+      if (!momentsActive || momentsNativePeek) return;
+      const now = Date.now();
+      if (now - lastCommentsHoverAt < COMMENTS_HOVER_THROTTLE_MS) return;
+      const commentsHost = findCommentsHostInComposedPath(e);
+      if (!commentsHost) return;
+      lastCommentsHoverAt = now;
+      scheduleCommentsShadowPass(commentsHost, false);
     };
 
     const domObserver = new MutationObserver(scheduleTag);
@@ -91,6 +124,7 @@ export default defineContentScript({
       document.addEventListener('click', onNativeTabClick, true);
       document.addEventListener('click', onCommentsInteraction, true);
       document.addEventListener('focusin', onCommentsInteraction, true);
+      document.addEventListener('pointerover', onCommentsPointerOver, true);
       observerConnected = true;
     };
 
@@ -100,11 +134,20 @@ export default defineContentScript({
         document.removeEventListener('click', onNativeTabClick, true);
         document.removeEventListener('click', onCommentsInteraction, true);
         document.removeEventListener('focusin', onCommentsInteraction, true);
+        document.removeEventListener('pointerover', onCommentsPointerOver, true);
         observerConnected = false;
+      }
+      if (commentsRafId !== null) {
+        window.cancelAnimationFrame(commentsRafId);
+        commentsRafId = null;
       }
       if (commentsShadowTimer !== null) {
         window.clearTimeout(commentsShadowTimer);
         commentsShadowTimer = null;
+      }
+      if (commentsShadowLateTimer !== null) {
+        window.clearTimeout(commentsShadowLateTimer);
+        commentsShadowLateTimer = null;
       }
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
@@ -189,6 +232,7 @@ export default defineContentScript({
     mediaQuery.addEventListener('change', onMediaChange);
 
     ctx.onInvalidated(() => {
+      momentsActive = false;
       stopWatch();
       disconnectRuntime();
       mediaQuery.removeEventListener('change', onMediaChange);

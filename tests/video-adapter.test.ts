@@ -13,6 +13,7 @@ import {
   VIDEO_HEADER_MIN_H_VAR,
   VIDEO_STYLE_ELEMENT_ID,
 } from '../src/adapters/video/video-adapter';
+import { findCommentsHostInComposedPath } from '../src/utils/comments-shadow';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -121,12 +122,41 @@ describe('tagVideoDomStructure & untagVideoDomStructure', () => {
     expect(boxStyles[0]?.textContent).toContain('--bui-popover-bg');
     const emojiStyles = emojiShadow.querySelectorAll(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`);
     expect(emojiStyles.length).toBe(1);
-    expect(emojiStyles[0]?.textContent).toContain('background: var(--bui-popover-bg');
+    expect(emojiStyles[0]?.textContent).toContain('background-color: var(--bui-popover-bg');
+    expect(emojiStyles[0]?.textContent).not.toContain('overflow: hidden;\n}\n#picker');
+
+    // Leaf UI controls (<bili-text-button>) must NOT receive :host { background: transparent }
+    const leafBtn = document.createElement('bili-text-button');
+    const leafShadow = leafBtn.attachShadow({ mode: 'open' });
+    boxShadow.appendChild(leafBtn);
+
+    // Popover wrapper (<bili-popover>) & user card (<bili-user-profile>) receive tailored ShadowRoot CSS
+    const popoverEl = document.createElement('bili-popover');
+    const popoverShadow = popoverEl.attachShadow({ mode: 'open' });
+    boxShadow.appendChild(popoverEl);
+
+    const profileEl = document.createElement('bili-user-profile');
+    const profileShadow = profileEl.attachShadow({ mode: 'open' });
+    shadow.appendChild(profileEl);
+
+    tagVideoDomStructure(document);
+    expect(leafShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(popoverShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)?.textContent).toContain(
+      '--bg1:',
+    );
+    expect(profileShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)?.textContent).not.toContain(
+      '#header',
+    );
+    expect(
+      findCommentsHostInComposedPath({ composedPath: () => [emojiPickerEl, boxEl, commentsEl] } as unknown as Event),
+    ).toBe(commentsEl);
 
     untagVideoDomStructure(document);
     expect(shadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
     expect(boxShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
     expect(emojiShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(popoverShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(profileShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
     expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).toBeNull();
     expect(document.documentElement.hasAttribute('data-bui-video-native')).toBe(false);
   });
@@ -264,8 +294,11 @@ describe('buildVideoStyleCss', () => {
 });
 
 describe('syncVideoHeaderClearance (widescreen author panel clearance)', () => {
-  it('resolves outer .up-panel-container even when #v_upinfo is nested inside it', () => {
+  it('prioritizes right-column author panels and resolves outer .up-panel-container', () => {
     document.body.innerHTML = `
+      <div class="left-container">
+        <div class="up-panel-container" id="left-decoy"></div>
+      </div>
       <div class="right-container">
         <div class="up-panel-container" id="outer-panel">
           <div id="v_upinfo" class="up-info-container"></div>
@@ -275,10 +308,10 @@ describe('syncVideoHeaderClearance (widescreen author panel clearance)', () => {
     expect(findVideoAuthorPanel(document)?.id).toBe('outer-panel');
   });
 
-  it('sets --bui-video-header-min-h to match single-UP and taller joint-UP panels and dispatches resize in widescreen', () => {
+  it('caps tall joint-UP clearance at 120px in normal mode, expands in widescreen, and dispatches resize on rollback', () => {
     document.body.innerHTML = `
-      <div id="bilibili-player" class="mode-widescreen">
-        <div class="bpx-player-container" data-screen="wide"></div>
+      <div id="bilibili-player">
+        <div class="bpx-player-container" data-screen="normal"></div>
       </div>
       <div class="right-container">
         <div class="right-container-inner">
@@ -289,16 +322,27 @@ describe('syncVideoHeaderClearance (widescreen author panel clearance)', () => {
         </div>
       </div>
     `;
+    const player = document.getElementById('bilibili-player') as HTMLElement;
+    const container = player.querySelector('.bpx-player-container') as HTMLElement;
     const panel = document.getElementById('outer-panel') as HTMLElement;
     const notice = document.getElementById('notice') as HTMLElement;
     vi.spyOn(notice, 'getBoundingClientRect').mockReturnValue({ height: 0 } as DOMRect);
     const panelRectSpy = vi
       .spyOn(panel, 'getBoundingClientRect')
-      .mockReturnValue({ height: 110.2 } as DOMRect);
+      .mockReturnValue({ height: 220 } as DOMRect);
 
     const onResize = vi.fn();
     window.addEventListener('resize', onResize);
 
+    // Normal mode caps tall Joint-UP panel clearance at 120px and does not dispatch resize
+    expect(syncVideoHeaderClearance(document)).toBe(120);
+    expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('120px');
+    expect(onResize).not.toHaveBeenCalled();
+
+    // Entering widescreen applies full author panel height and dispatches resize
+    player.classList.add('mode-widescreen');
+    container.setAttribute('data-screen', 'wide');
+    panelRectSpy.mockReturnValue({ height: 110.2 } as DOMRect);
     expect(syncVideoHeaderClearance(document)).toBe(111);
     expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('111px');
     expect(onResize).toHaveBeenCalledTimes(1);
@@ -314,17 +358,20 @@ describe('syncVideoHeaderClearance (widescreen author panel clearance)', () => {
     expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('180px');
     expect(onResize).toHaveBeenCalledTimes(2);
 
-    // Out-of-bounds heights (0 or > 480) clear the variable instead of blowing up header height
+    // Out-of-bounds heights (> 480) clear the variable and dispatch resize in widescreen
     panelRectSpy.mockReturnValue({ height: 600 } as DOMRect);
     expect(syncVideoHeaderClearance(document)).toBeNull();
     expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('');
+    expect(onResize).toHaveBeenCalledTimes(3);
 
-    // Explicit cleanup on Native Peek / untag
+    // Explicit cleanup on Native Peek / untag in widescreen also dispatches resize
     panelRectSpy.mockReturnValue({ height: 120 } as DOMRect);
     vi.spyOn(notice, 'getBoundingClientRect').mockReturnValue({ height: 0 } as DOMRect);
     expect(syncVideoHeaderClearance(document)).toBe(120);
+    expect(onResize).toHaveBeenCalledTimes(4);
     clearVideoHeaderClearance(document);
     expect(document.documentElement.style.getPropertyValue(VIDEO_HEADER_MIN_H_VAR)).toBe('');
+    expect(onResize).toHaveBeenCalledTimes(5);
 
     window.removeEventListener('resize', onResize);
   });

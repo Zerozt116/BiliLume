@@ -98,12 +98,46 @@ describe('120Hz Performance Budget Audit', () => {
     expect(darkOff.vars['--bui-glass-bg']).toContain('0.95');
   });
 
-  it('keeps early-state snapshot compact (< 6KB) and guards host rules against data-bui-native-peek', () => {
+  it('keeps early-state snapshot compact (< 6KB) even under worst-case settings and guards color-scheme against native peek', () => {
     const snapshot = serializeEarlyState(DEFAULT_SETTINGS, true);
     expect(snapshot.length).toBeLessThan(6000);
     const parsed = JSON.parse(snapshot) as { hostCss: string };
     expect(parsed.hostCss).toContain(':not([data-bui-native-peek="true"])');
+    expect(parsed.hostCss).toContain(
+      'html[data-bui-active="true"][data-bui-theme="dark"]:not([data-bui-native-peek="true"])',
+    );
     expect(parsed.hostCss).toContain('color-scheme: dark');
     expect(parsed.hostCss).toContain('[data-bui-wallpaper="true"]');
+
+    const worstCaseSnapshot = serializeEarlyState(
+      {
+        ...DEFAULT_SETTINGS,
+        theme: {
+          ...DEFAULT_SETTINGS.theme,
+          mode: 'system',
+          colorSource: 'custom',
+          customAccentHex: '#FFFFFF',
+          savedCustomColors: ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666'],
+          ambientFollowAccent: false,
+          wallpaper: {
+            enabled: true,
+            source: 'url',
+            url: 'https://example.com/' + 'a'.repeat(500) + '.jpg',
+            blurPx: 20,
+            dimOpacity: 0.5,
+          },
+        },
+        pageToggles: {
+          home: false,
+          space: false,
+          video: false,
+          moments: false,
+          search: false,
+          library: false,
+        },
+      },
+      true,
+    );
+    expect(worstCaseSnapshot.length).toBeLessThan(6000);
   });
 });
