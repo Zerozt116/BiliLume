@@ -1,5 +1,7 @@
 import { createApp, h, reactive, watch } from 'vue';
 import {
+  hasMomentsVideoTab,
+  isMomentsDetailRoute,
   MOMENTS_COMMENTS_SHADOW_ATTR,
   readActiveMomentsTabLabel,
   tagMomentsDomStructure,
@@ -27,10 +29,13 @@ export default defineContentScript({
       currentUrl: window.location.href,
       systemPrefersDark: mediaQuery.matches,
       nativeTabLabel: readActiveMomentsTabLabel(document),
+      hasVideoTab: hasMomentsVideoTab(document),
+      isDetailRoute: isMomentsDetailRoute(window.location.href),
     });
 
     let momentsActive = false;
     let momentsNativePeek = false;
+    let pendingCommentsShadow = false;
     let commentsShadowTimer: number | null = null;
     let commentsShadowLateTimer: number | null = null;
     let commentsRafId: number | null = null;
@@ -41,16 +46,23 @@ export default defineContentScript({
 
     const COMMENTS_HOVER_THROTTLE_MS = 180;
 
-    const scheduleTag = () => {
+    const scheduleTag = (includeCommentsShadow = true) => {
+      if (includeCommentsShadow) {
+        pendingCommentsShadow = true;
+      }
       if (!momentsActive || momentsNativePeek || rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         if (momentsActive && !momentsNativePeek) {
-          tagMomentsDomStructure(document);
+          const runCommentsShadow = pendingCommentsShadow;
+          pendingCommentsShadow = false;
+          tagMomentsDomStructure(document, { includeCommentsShadow: runCommentsShadow });
           const label = readActiveMomentsTabLabel(document);
           if (label !== null) {
             state.nativeTabLabel = label;
           }
+          state.hasVideoTab = hasMomentsVideoTab(document);
+          state.isDetailRoute = isMomentsDetailRoute(state.currentUrl);
         }
       });
     };
@@ -114,7 +126,37 @@ export default defineContentScript({
       scheduleCommentsShadowPass(commentsHost, false);
     };
 
-    const domObserver = new MutationObserver(scheduleTag);
+    const domObserver = new MutationObserver((records) => {
+      let needsTag = false;
+      let needsCommentsShadow = false;
+
+      for (const rec of records) {
+        if (
+          rec.target instanceof Element &&
+          rec.target.closest('[contenteditable], .bili-rich-textarea')
+        ) {
+          continue;
+        }
+        needsTag = true;
+        if (rec.target instanceof Element && rec.target.closest('bili-comments')) {
+          needsCommentsShadow = true;
+          continue;
+        }
+        for (const node of Array.from(rec.addedNodes)) {
+          if (
+            node instanceof Element &&
+            (node.tagName.toLowerCase() === 'bili-comments' || node.querySelector('bili-comments'))
+          ) {
+            needsCommentsShadow = true;
+            break;
+          }
+        }
+      }
+
+      if (needsTag) {
+        scheduleTag(needsCommentsShadow);
+      }
+    });
 
     const connectRuntime = () => {
       if (observerConnected) return;
@@ -179,12 +221,14 @@ export default defineContentScript({
               currentUrl: state.currentUrl,
               systemPrefersDark: state.systemPrefersDark,
               nativeTabLabel: state.nativeTabLabel,
+              hasVideoTab: state.hasVideoTab,
+              isDetailRoute: state.isDetailRoute,
               updateShadowTokens,
               onActiveChange(active: boolean, peek: boolean) {
                 momentsActive = active;
                 momentsNativePeek = peek;
                 if (active && !peek) {
-                  scheduleTag();
+                  scheduleTag(true);
                 }
               },
             }),
@@ -223,7 +267,8 @@ export default defineContentScript({
 
     ctx.addEventListener(window, 'wxt:locationchange', ({ newUrl }) => {
       state.currentUrl = newUrl.href;
-      scheduleTag();
+      state.isDetailRoute = isMomentsDetailRoute(newUrl.href);
+      scheduleTag(true);
     });
 
     const onMediaChange = (e: MediaQueryListEvent) => {

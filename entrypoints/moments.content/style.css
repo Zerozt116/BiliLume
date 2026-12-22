@@ -76,3 +76,21 @@
   pointer-events: auto;
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
+
+.bui-moments-pill-btn:focus-visible,
+.bui-moments-icon-btn:focus-visible {
+  outline: 2px solid var(--bui-accent, #fb7299);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-moments-pill-btn,
+  .bui-moments-icon-btn {
+    transition: none;
+  }
+  .bui-moments-pill-btn:hover,
+  .bui-moments-pill-btn.is-active,
+  .bui-moments-icon-btn:hover {
+    transform: none;
+  }
+}

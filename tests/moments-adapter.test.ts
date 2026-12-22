@@ -3,6 +3,7 @@ import {
   buildMomentsStyleCss,
   clearMomentsItemTags,
   hasMomentsVideoTab,
+  isMomentsDetailRoute,
   MOMENTS_COMMENTS_SHADOW_ATTR,
   MOMENTS_STYLE_ELEMENT_ID,
   readActiveMomentsTabLabel,
@@ -143,6 +144,64 @@ describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
     expect(document.getElementById('backtop-shell')?.hasAttribute('data-bui-moments-backtop')).toBe(false);
   });
 
+  it('preserves selected topic chips with # and close button, tags scheduled publish button, and protects detail-page post text containing 顶部', () => {
+    expect(isMomentsDetailRoute('https://t.bilibili.com/987654321')).toBe(true);
+    expect(isMomentsDetailRoute('https://t.bilibili.com/opus/123456')).toBe(true);
+    expect(isMomentsDetailRoute('https://t.bilibili.com/')).toBe(false);
+
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="bili-dyn-detail" id="detail-root">
+          <div class="bili-dyn-item" id="detail-item">
+            <div class="bili-dyn-card-opus__summary">
+              <div id="post-top-word">顶部</div>
+              <span id="icon-expand">展开<svg></svg></span>
+            </div>
+          </div>
+        </div>
+        <div class="bili-dyn-publishing">
+          <div class="bili-dyn-publishing__topic" id="selected-topic-row">
+            <div class="selected-topic-chip" id="selected-chip">
+              <span class="hash" id="hash-span">#</span>
+              <span class="name" id="name-span">明日方舟</span>
+              <button type="button" class="close" id="close-btn">×</button>
+            </div>
+          </div>
+          <div class="bili-dyn-publishing__footer">
+            <button type="button" id="scheduled-pub">定时发布</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document);
+
+    // Detail post containing "顶部" must NEVER be tagged as backtop
+    expect(document.getElementById('detail-root')?.hasAttribute('data-bui-moments-backtop')).toBe(false);
+    expect(document.getElementById('detail-item')?.hasAttribute('data-bui-moments-backtop')).toBe(false);
+    expect(document.getElementById('post-top-word')?.hasAttribute('data-bui-moments-backtop')).toBe(false);
+
+    // Icon-bearing "展开" inside .bili-dyn-card-opus__summary on detail page is tagged
+    expect(document.getElementById('icon-expand')?.getAttribute('data-bui-moments-expand')).toBe('true');
+
+    // Selected topic chip retains data-bui-moments-topic-pill (not erased by stale hash-span) & close btn is not a pill
+    expect(document.getElementById('selected-chip')?.getAttribute('data-bui-moments-topic-pill')).toBe(
+      'true',
+    );
+    expect(document.getElementById('selected-topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe(
+      'true',
+    );
+    expect(document.getElementById('hash-span')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+    expect(document.getElementById('close-btn')?.hasAttribute('data-bui-moments-topic-pill')).toBe(false);
+
+    // Scheduled publish button is tagged and stale pub-btn clears if text changes
+    const schedBtn = document.getElementById('scheduled-pub') as HTMLElement;
+    expect(schedBtn.getAttribute('data-bui-moments-pub-btn')).toBe('true');
+    schedBtn.textContent = '草稿';
+    tagMomentsDomStructure(document);
+    expect(schedBtn.hasAttribute('data-bui-moments-pub-btn')).toBe(false);
+  });
+
   it('reads active native moments tab label for video-only sync', () => {
     document.body.innerHTML = `
       <div class="bili-dyn-list-tabs">
@@ -252,6 +311,11 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.dyn-card-opus__summary__action');
     expect(css).toContain('.bili-backtop');
     expect(css).toContain('.bili-dyn-sidebar');
+    expect(css).toContain(':not([class*="dyn-detail"]):not([class*="opus"])');
+    expect(css).toContain('.bili-user-profile');
+    expect(css).toContain('.opus-detail');
+    expect(css).toContain('input:not([type="checkbox"]):not([type="radio"])');
+    expect(css).toContain(':is(.bili-dyn-card-goods, .dyn-goods) > :is([class*="__header"], [class*="__head"], [class*="__title"]):first-child');
     expect(css).toContain('.bili-dyn-card-reserve');
     expect(css).toContain('.bili-dyn-publishing__emoji');
     expect(css).toContain('--bg1_float: var(--bui-popover-bg)');
