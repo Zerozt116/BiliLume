@@ -746,8 +746,8 @@ ${S} :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1) :is(.
 ${S} :is(.playlist-video-action-list-container, .action-list-container) :is(.playlist-video-action-list-container, .action-list-container),
 ${S} :is(.recommend-list-container, .recommend-list-v1) :is(.recommend-list-container, .recommend-list-v1) {
   background: transparent !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
@@ -848,10 +848,10 @@ ${S} .bili-dialog-m .box * {
   border-color: var(--bui-divider);
 }
 
-${S} :is(#viewbox_report, .video-info-container, #arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1, #commentapp, #comment, .comment-m-v1, #v_upinfo, .up-panel-container, .video-pod, .recommend-list-v1) :is(.vui_popover-content, .van-popover, .van-popper, .video-share-popover, [role="dialog"]) {
+${S} :is(#viewbox_report, .video-info-container, #arc_toolbar_report, .video-toolbar-container, .video-toolbar-v1, #v_desc, .video-desc-container, #v_tag, .video-tag-container, #commentapp, #comment, .comment-m-v1, #v_upinfo, .up-panel-container, .membersinfo-upcard-wrap, .video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1, .action-list-container, .playlist-video-action-list-container, .recommend-list-v1, .recommend-list-container) :is(.vui_popover-content, .van-popover, .van-popper, .video-share-popover, [role="dialog"]) {
   background: var(--bui-popover-bg) !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 `.trim();
 }

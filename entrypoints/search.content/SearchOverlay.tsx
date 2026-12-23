@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isPageEnabled } from '../../src/adapters/registry';
 import {
   buildSearchStyleCss,
+  clearSearchDomTags,
   SEARCH_STYLE_ELEMENT_ID,
   tagSearchDomStructure,
   untagSearchDomStructure,
@@ -49,9 +50,11 @@ export default function SearchOverlay({
 
   useEffect(() => {
     if (isSearchActive) {
-      ensureSearchStyleInjected();
       if (!nativePeek) {
+        ensureSearchStyleInjected();
         tagSearchDomStructure(document);
+      } else {
+        document.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
       }
     } else {
       setNativePeek(false);
@@ -72,10 +75,15 @@ export default function SearchOverlay({
     if (next) {
       document.documentElement.dataset.buiSearchNative = 'true';
       document.documentElement.dataset.buiNativePeek = 'true';
+      onActiveChange(isSearchActive, true, settings.features.homeHoverPreview);
+      document.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
+      clearSearchDomTags(document);
     } else {
       document.documentElement.removeAttribute('data-bui-search-native');
       document.documentElement.removeAttribute('data-bui-native-peek');
+      ensureSearchStyleInjected();
       tagSearchDomStructure(document);
+      onActiveChange(isSearchActive, false, settings.features.homeHoverPreview);
     }
   };
 

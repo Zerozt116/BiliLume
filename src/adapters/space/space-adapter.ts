@@ -84,12 +84,6 @@ function resolveVisualButton(el: HTMLElement): HTMLElement {
   return unwrapSingleVisualButton(el);
 }
 
-function clearDescendantBtnTags(el: HTMLElement): void {
-  el.querySelectorAll<HTMLElement>('[data-bui-space-btn]').forEach((child) => {
-    child.removeAttribute('data-bui-space-btn');
-  });
-}
-
 function countControlChildren(el: HTMLElement): number {
   let count = 0;
   for (const child of getNonMenuElementChildren(el)) {
@@ -144,12 +138,32 @@ function unwrapSingleVisualButton(el: HTMLElement): HTMLElement {
 }
 
 function tagSpaceHeaderButtons(root: HTMLElement): void {
-  // Clear previous header button tags so live Follow/Unfollow text changes re-evaluate cleanly
-  root.querySelectorAll<HTMLElement>('[data-bui-space-btn]').forEach((el) => {
-    if (!el.closest(CONTENT_EXCLUDE_SELECTOR)) {
-      el.removeAttribute('data-bui-space-btn');
+  const nextBtnStates = new Map<HTMLElement, 'primary' | 'secondary'>();
+
+  const hasAncestorTag = (el: HTMLElement): boolean => {
+    let cur = el.parentElement;
+    while (cur) {
+      if (nextBtnStates.has(cur)) return true;
+      cur = cur.parentElement;
     }
-  });
+    return false;
+  };
+
+  const hasSelfOrDescendantTag = (el: HTMLElement): boolean => {
+    if (nextBtnStates.has(el)) return true;
+    for (const tagged of nextBtnStates.keys()) {
+      if (el.contains(tagged)) return true;
+    }
+    return false;
+  };
+
+  const clearDescendantMapTags = (el: HTMLElement): void => {
+    for (const existing of Array.from(nextBtnStates.keys())) {
+      if (existing !== el && el.contains(existing)) {
+        nextBtnStates.delete(existing);
+      }
+    }
+  };
 
   // 1. Label-based tagging across top-header subtrees only (skipping main content & navbar subtrees)
   const nodes: HTMLElement[] = [];
@@ -218,21 +232,22 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
       !pillIsFollowed &&
       (UNFOLLOWED_FOLLOW_RE.test(pillText) || /\b(h-follow|not-follow)\b/.test(pillCls));
 
-    if (!pill.closest('[data-bui-space-btn]')) {
-      pill.dataset.buiSpaceBtn = pillIsPrimary ? 'primary' : 'secondary';
-      clearDescendantBtnTags(pill);
+    if (!nextBtnStates.has(pill) && !hasAncestorTag(pill)) {
+      nextBtnStates.set(pill, pillIsPrimary ? 'primary' : 'secondary');
+      clearDescendantMapTags(pill);
     }
   }
 
   // 2. Action-row sibling tagging (catches icon-only T-shirt [👕] next to 视角：我自己 AND "..." next to 发消息)
   const anchorSeeds = new Set<HTMLElement>();
   root
-    .querySelectorAll<HTMLElement>(
-      'a[href*="message.bilibili.com"], [data-bui-space-btn], .upinfo-btn-panel, .h-action',
-    )
+    .querySelectorAll<HTMLElement>('a[href*="message.bilibili.com"], .upinfo-btn-panel, .h-action')
     .forEach((el) => {
       if (!el.closest(CONTENT_EXCLUDE_SELECTOR)) anchorSeeds.add(el);
     });
+  for (const el of nextBtnStates.keys()) {
+    if (!el.closest(CONTENT_EXCLUDE_SELECTOR)) anchorSeeds.add(el);
+  }
 
   for (const seed of anchorSeeds) {
     let row: HTMLElement | null =
@@ -257,11 +272,11 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
 
     for (const rawChild of controls) {
       if (isUnsafeButtonContainer(rawChild, root)) continue;
-      if (rawChild.hasAttribute('data-bui-space-btn') || rawChild.querySelector('[data-bui-space-btn]')) {
+      if (hasSelfOrDescendantTag(rawChild)) {
         continue;
       }
       const btn = resolveVisualButton(rawChild);
-      if (btn.closest('[data-bui-space-btn]') && !btn.dataset.buiSpaceBtn) continue;
+      if (hasAncestorTag(btn) && !nextBtnStates.has(btn)) continue;
 
       const btnText = getCleanButtonLabel(btn);
       const cls = String(btn.className || '');
@@ -272,12 +287,29 @@ function tagSpaceHeaderButtons(root: HTMLElement): void {
         !isFollowed && (UNFOLLOWED_FOLLOW_RE.test(btnText) || /\b(h-follow|not-follow)\b/.test(cls));
 
       if (isPrimary) {
-        btn.dataset.buiSpaceBtn = 'primary';
-        clearDescendantBtnTags(btn);
-      } else if (isFollowed || isSecondaryButtonLabel(btnText) || btnText.length <= 20 || btn.querySelector('svg, i')) {
-        btn.dataset.buiSpaceBtn = 'secondary';
-        clearDescendantBtnTags(btn);
+        nextBtnStates.set(btn, 'primary');
+        clearDescendantMapTags(btn);
+      } else if (
+        isFollowed ||
+        isSecondaryButtonLabel(btnText) ||
+        btnText.length <= 20 ||
+        btn.querySelector('svg, i')
+      ) {
+        nextBtnStates.set(btn, 'secondary');
+        clearDescendantMapTags(btn);
       }
+    }
+  }
+
+  // Diff-sync data-bui-space-btn so unchanged header buttons are not mutated
+  root.querySelectorAll<HTMLElement>('[data-bui-space-btn]').forEach((el) => {
+    if (!el.closest(CONTENT_EXCLUDE_SELECTOR) && !nextBtnStates.has(el)) {
+      el.removeAttribute('data-bui-space-btn');
+    }
+  });
+  for (const [el, kind] of nextBtnStates) {
+    if (el.dataset.buiSpaceBtn !== kind) {
+      el.dataset.buiSpaceBtn = kind;
     }
   }
 }
@@ -346,9 +378,12 @@ export function findSpaceMasterpieceCards(
   const scanRoot =
     root.querySelector<HTMLElement>('.space-main, #page-index, main') ?? root;
   for (const el of Array.from(scanRoot.querySelectorAll<HTMLElement>('h1, h2, h3, h4, span, div'))) {
-    if (el.querySelector('div, section, ul, main')) continue;
-    const label = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (el.childElementCount > 3) continue;
+    const rawText = el.textContent ?? '';
+    if (rawText.length === 0 || rawText.length > 32) continue;
+    const label = rawText.replace(/\s+/g, ' ').trim();
     if (!MASTERPIECE_HEADING_RE.test(label)) continue;
+    if (el.childElementCount > 0 && el.querySelector('div, section, ul, main')) continue;
 
     let cur: HTMLElement | null = el;
     while (cur && cur !== root && !cur.matches(STOP_BOUNDARY_SELECTOR)) {
@@ -1131,7 +1166,7 @@ ${S} [data-bui-space-grid="true"] > * {
 }
 
 ${S} [data-bui-space-grid="true"] .bili-video-card__skeleton.hide,
-${S} [data-bui-space-grid="true"] .bili-video-card:has(.bili-video-card__wrap) .bili-video-card__skeleton {
+${S} [data-bui-space-grid="true"] .bili-video-card:has(.bili-video-card__wrap, .bili-video-card__image, .bili-video-card__cover, .bili-video-card__info) .bili-video-card__skeleton {
   display: none !important;
 }
 
@@ -1157,7 +1192,7 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item) {
 }
 
 ${S} [data-bui-space-grid="true"] .bili-video-card .bili-video-card__wrap,
-${S} [data-bui-space-grid="true"] .bili-video-card .__scale-wrap:not(.bili-video-card__image *):not(.bili-video-card__cover *) {
+${S} [data-bui-space-grid="true"] .bili-video-card .__scale-wrap:not(.bili-video-card__image):not(.bili-video-card__image *):not(.bili-video-card__image--wrap):not(.bili-video-card__image--wrap *):not(.bili-video-card__cover):not(.bili-video-card__cover *) {
   position: relative !important;
   top: auto !important;
   left: auto !important;
@@ -1196,13 +1231,19 @@ ${S} [data-bui-space-grid="true"] :is(.bili-video-card, .small-item):hover {
   border-color: var(--bui-accent-border) !important;
 }
 
-${S} .bili-video-card__cover,
 ${S} .bili-video-card__image,
 ${S} .bili-video-card__image--wrap,
+${S} .bili-video-card__cover:not(.bili-video-card__image *):not(.bili-video-card__image--wrap *),
 ${S} .small-item .cover {
   border-radius: 11px !important;
   overflow: hidden !important;
   position: relative !important;
+  flex-shrink: 0 !important;
+}
+
+${S} .bili-video-card__cover {
+  border-radius: 11px !important;
+  overflow: hidden !important;
 }
 
 ${S} .bili-video-card__title a,
@@ -1269,8 +1310,8 @@ ${S} .relation-modal * {
 }
 
 ${S} :is([data-bui-space-hero="true"], [data-bui-space-navbar="true"], [data-bui-space-grid="true"] :is(.bili-video-card, .small-item)) .vui_popover-content {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Hover inline preview overlay injected on Space video cards */

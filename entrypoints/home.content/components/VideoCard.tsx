@@ -100,6 +100,7 @@ export default function VideoCard({
     teardownVideoElement(videoRef.current);
     setIsLoadingPreview(false);
     setVideoPlaying(false);
+    setIsMuted(true);
     setCurrentTimeSec(0);
     setProgressPct(0);
     setCurrentSrcIndex(0);
@@ -115,12 +116,18 @@ export default function VideoCard({
     const data = await fetchPreviewStream(card.bvid, card.cid);
     if (session !== hoverSessionIdRef.current) return;
 
-    if (!data || !data.url) {
+    if (!data) {
       setIsLoadingPreview(false);
       return;
     }
 
-    setPreviewUrls([data.url, ...data.backupUrls]);
+    const urls = [data.url, ...(data.backupUrls ?? [])].filter(Boolean);
+    if (urls.length === 0) {
+      setIsLoadingPreview(false);
+      return;
+    }
+
+    setPreviewUrls(urls);
     setCurrentSrcIndex(0);
   }, [card.bvid, card.cid, card.id, card.kind, hoverPreviewEnabled, onPreviewStart]);
 

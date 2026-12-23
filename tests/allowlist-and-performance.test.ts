@@ -6,18 +6,20 @@ import { buildSpaceStyleCss } from '../src/adapters/space/space-adapter';
 import { buildVideoStyleCss } from '../src/adapters/video/video-adapter';
 import { DEFAULT_SETTINGS } from '../src/stores/settings-schema';
 import {
+  EARLY_PAGE_MASK_STYLE_ID,
+  syncEarlyPageStyles,
+} from '../src/theme/early-page-styles';
+import {
   applyEarlyStateToDocument,
+  clearDocumentTheme,
   EARLY_STYLE_ELEMENT_ID,
+  encodeEarlyCookiePayload,
   serializeEarlyState,
 } from '../src/theme/early-state';
 import { deriveThemePalette } from '../src/theme/tokens';
 
 afterEach(() => {
-  document.documentElement.removeAttribute('data-bui-active');
-  document.documentElement.removeAttribute('data-bui-page');
-  document.documentElement.removeAttribute('data-bui-theme');
-  document.documentElement.removeAttribute('data-bui-fullscreen');
-  document.getElementById(EARLY_STYLE_ELEMENT_ID)?.remove();
+  clearDocumentTheme(document);
 });
 
 describe('6-Page Kill Switch & Strict Allowlist Audit', () => {
@@ -34,6 +36,7 @@ describe('6-Page Kill Switch & Strict Allowlist Audit', () => {
     for (const [pageId, url] of Object.entries(sampleUrls) as Array<[PageId, string]>) {
       const enabledSnapshot = serializeEarlyState(DEFAULT_SETTINGS, false);
       const active = applyEarlyStateToDocument(document, url, enabledSnapshot, false);
+      syncEarlyPageStyles(document, pageId, active);
       expect(active).toBe(true);
       expect(document.documentElement.dataset.buiActive).toBe('true');
       expect(document.documentElement.dataset.buiPage).toBe(pageId);
@@ -50,6 +53,11 @@ describe('6-Page Kill Switch & Strict Allowlist Audit', () => {
       expect(document.documentElement.hasAttribute('data-bui-active')).toBe(false);
       expect(document.documentElement.hasAttribute('data-bui-page')).toBe(false);
       expect(document.getElementById(EARLY_STYLE_ELEMENT_ID)).toBeNull();
+      expect(document.getElementById(EARLY_PAGE_MASK_STYLE_ID)).toBeNull();
+      expect(document.getElementById('bui-moments-styles')).toBeNull();
+      expect(document.getElementById('bui-space-styles')).toBeNull();
+      expect(document.getElementById('bui-video-styles')).toBeNull();
+      expect(document.getElementById('bui-search-styles')).toBeNull();
     }
   });
 
@@ -139,5 +147,6 @@ describe('120Hz Performance Budget Audit', () => {
       true,
     );
     expect(worstCaseSnapshot.length).toBeLessThan(6000);
+    expect(encodeEarlyCookiePayload(DEFAULT_SETTINGS).length).toBeLessThan(128);
   });
 });

@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import LibraryApp from '../entrypoints/library.content/LibraryApp';
+import LibraryVideoCard from '../entrypoints/library.content/components/LibraryVideoCard';
 import {
   computeWatchProgress,
   filterLibraryCardsByKeyword,
@@ -11,6 +15,7 @@ import {
   readBiliCsrf,
   readBiliMid,
   resolveInitialLibraryTab,
+  type LibraryCard,
 } from '../src/adapters/library/library';
 import { createPreviewDataCache } from '../src/utils/preview-cache';
 
@@ -31,6 +36,20 @@ describe('resolveInitialLibraryTab', () => {
       'watchlater',
     );
     expect(resolveInitialLibraryTab('https://www.bilibili.com/watchlater')).toBe('watchlater');
+  });
+
+  it('supports tab aliases (?tab=fav, ?tab=toview) and falls back to history on malformed URLs', () => {
+    expect(resolveInitialLibraryTab('https://www.bilibili.com/history?tab=fav')).toBe('favorites');
+    expect(resolveInitialLibraryTab('https://www.bilibili.com/history?tab=FAV')).toBe('favorites');
+    expect(resolveInitialLibraryTab('https://www.bilibili.com/history?tab=toview')).toBe(
+      'watchlater',
+    );
+    expect(resolveInitialLibraryTab('https://www.bilibili.com/history?tab=TOVIEW')).toBe(
+      'watchlater',
+    );
+    expect(resolveInitialLibraryTab('')).toBe('history');
+    expect(resolveInitialLibraryTab('not-a-valid-url')).toBe('history');
+    expect(resolveInitialLibraryTab('://broken-url')).toBe('history');
   });
 });
 
@@ -313,5 +332,467 @@ describe('normalizeFavoriteFolders, normalizeFavoriteResources & normalizeWatchL
     expect(cache.get('BV1:1')).toBeNull();
     cache.clear();
     expect(cache.get('BV3:1')).toBeNull();
+  });
+
+  it('rejects unsafe javascript:/data: URL protocols across history, favorites, and watchlater normalizers', () => {
+    const historyRes = normalizeHistoryCursorData({
+      cursor: { max: 0, view_at: 0, business: '' },
+      list: [
+        {
+          title: 'XSS History Item',
+          uri: 'javascript:alert(1)',
+          cover: 'javascript:alert(2)',
+          author_face: 'data:image/svg+xml,<svg/>',
+          view_at: 1700000000,
+          duration: 60,
+          progress: 0,
+          history: { oid: 0, bvid: '', cid: 0, business: 'archive' },
+        },
+        {
+          title: 'Safe BVID with Unsafe Media',
+          uri: 'data:text/html,<script>alert(1)</script>',
+          cover: 'data:image/png;base64,AAAA',
+          author_face: 'javascript:void(0)',
+          view_at: 1700000001,
+          duration: 60,
+          progress: 0,
+          history: { oid: 10, bvid: 'BV1SAFE001', cid: 1, business: 'archive' },
+        },
+      ],
+    });
+    expect(historyRes.cards).toHaveLength(1);
+    expect(historyRes.cards[0]?.href).toBe('https://www.bilibili.com/video/BV1SAFE001');
+    expect(historyRes.cards[0]?.cover).toBe('');
+    expect(historyRes.cards[0]?.authorFace).toBe('');
+
+    const favRes = normalizeFavoriteResources({
+      has_more: false,
+      info: { media_count: 1 },
+      medias: [
+        {
+          id: 0,
+          type: 2,
+          bvid: '',
+          link: 'javascript:alert(1)',
+          title: 'Unsafe Fav Link',
+          cover: 'data:text/html,xss',
+          duration: 120,
+          attr: 0,
+          upper: { mid: 1, name: 'UP', face: 'javascript:alert(2)' },
+          cnt_info: { play: 10, danmaku: 1 },
+          fav_time: 1700000000,
+        },
+      ],
+    });
+    expect(favRes.cards).toHaveLength(1);
+    expect(favRes.cards[0]?.href).toBe('');
+    expect(favRes.cards[0]?.cover).toBe('');
+    expect(favRes.cards[0]?.authorFace).toBe('');
+
+    const wlRes = normalizeWatchLaterList({
+      count: 1,
+      list: [
+        {
+          aid: 100,
+          bvid: 'BV1WLSAFE',
+          cid: 1,
+          title: 'WatchLater Unsafe Media',
+          pic: 'javascript:alert(1)',
+          duration: 120,
+          progress: 0,
+          add_at: 1700000000,
+          stat: { view: 10, danmaku: 1 },
+          owner: { mid: 2, name: 'UP', face: 'data:text/html,evil' },
+        },
+      ],
+    });
+    expect(wlRes.cards).toHaveLength(1);
+    expect(wlRes.cards[0]?.cover).toBe('');
+    expect(wlRes.cards[0]?.authorFace).toBe('');
+  });
+
+  it('sets empty href for invalid favorites and supports bv_id fallback', () => {
+    const res = normalizeFavoriteResources({
+      has_more: false,
+      info: { media_count: 2 },
+      medias: [
+        {
+          id: 6001,
+          type: 2,
+          bvid: '',
+          bv_id: 'BV1FALLBACK',
+          title: 'Legacy bv_id Favorite',
+          cover: 'https://i0.hdslb.com/bfs/archive/fb.jpg',
+          duration: 180,
+          attr: 0,
+          upper: { mid: 11, name: 'UP', face: '' },
+          cnt_info: { play: 500, danmaku: 5 },
+          fav_time: 1700000000,
+        },
+        {
+          id: 6002,
+          type: 2,
+          bvid: 'BV1EXPIRED',
+          title: '已失效视频',
+          cover: '',
+          duration: 0,
+          attr: 9,
+          upper: { mid: 0, name: '已注销', face: '' },
+          cnt_info: { play: 0, danmaku: 0 },
+          fav_time: 1700000000,
+        },
+      ],
+    });
+
+    expect(res.cards).toHaveLength(2);
+    expect(res.cards[0]?.bvid).toBe('BV1FALLBACK');
+    expect(res.cards[0]?.href).toBe('https://www.bilibili.com/video/BV1FALLBACK');
+    expect(res.cards[0]?.invalid).toBe(false);
+    expect(res.cards[1]?.invalid).toBe(true);
+    expect(res.cards[1]?.href).toBe('');
+  });
+});
+
+function makeLibraryCard(overrides: Partial<LibraryCard> = {}): LibraryCard {
+  return {
+    id: 'fav_1001_2',
+    bvid: 'BV1TEST001',
+    cid: 101,
+    aid: 1001,
+    resourceType: 2,
+    business: 'fav',
+    oid: 1001,
+    title: 'Test Video',
+    cover: 'https://i0.hdslb.com/bfs/archive/test.jpg',
+    durationSec: 180,
+    durationText: '03:00',
+    progressSec: 0,
+    progressPct: 0,
+    progressText: '',
+    views: 1200,
+    danmaku: 15,
+    timestamp: 1700000000,
+    timeLabel: '1天前',
+    authorName: 'TestUP',
+    authorMid: 42,
+    authorFace: '',
+    badge: '',
+    invalid: false,
+    href: 'https://www.bilibili.com/video/BV1TEST001',
+    ...overrides,
+  };
+}
+
+function stubBrowserAndDom(sendMessageMock: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal('browser', {
+    runtime: { sendMessage: sendMessageMock },
+    storage: {
+      local: {
+        get: vi.fn().mockResolvedValue({}),
+        set: vi.fn().mockResolvedValue(undefined),
+        remove: vi.fn().mockResolvedValue(undefined),
+      },
+      onChanged: { addListener: vi.fn() },
+    },
+  });
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+}
+
+describe('LibraryApp and LibraryVideoCard RTL regressions', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.cookie = 'bili_jct=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = 'DedeUserID=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  });
+
+  it('guards search input Enter against IME composition and skips network refresh on watchlater', async () => {
+    const sendMessageMock = vi.fn().mockImplementation((req: { type: string }) => {
+      if (req.type === 'bui:library-history') {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            cards: [makeLibraryCard({ id: 'hist_1', business: 'archive', title: 'History Item' })],
+            hasMore: false,
+          },
+        });
+      }
+      if (req.type === 'bui:library-watchlater') {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            cards: [makeLibraryCard({ id: 'wl_1', business: 'watchlater', title: 'WL Item' })],
+            totalCount: 1,
+          },
+        });
+      }
+      return Promise.resolve({ ok: true, data: {} });
+    });
+    stubBrowserAndDom(sendMessageMock);
+
+    const { container, rerender, unmount } = render(
+      React.createElement(LibraryApp, {
+        currentUrl: 'https://www.bilibili.com/history',
+        systemPrefersDark: false,
+        updateShadowTokens: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const input = container.querySelector('.bui-lib-search-input') as HTMLInputElement;
+    expect(input).toBeTruthy();
+
+    const callsAfterInit = sendMessageMock.mock.calls.filter(
+      (c) => (c[0] as { type: string }).type === 'bui:library-history',
+    ).length;
+    expect(callsAfterInit).toBe(1);
+
+    // Enter during IME composition (isComposing: true) must NOT trigger a search refresh
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(
+      sendMessageMock.mock.calls.filter(
+        (c) => (c[0] as { type: string }).type === 'bui:library-history',
+      ).length,
+    ).toBe(callsAfterInit);
+
+    // Enter with IME keyCode 229 must NOT trigger a search refresh
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(
+      sendMessageMock.mock.calls.filter(
+        (c) => (c[0] as { type: string }).type === 'bui:library-history',
+      ).length,
+    ).toBe(callsAfterInit);
+
+    // Normal Enter DOES trigger history refresh
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(
+      sendMessageMock.mock.calls.filter(
+        (c) => (c[0] as { type: string }).type === 'bui:library-history',
+      ).length,
+    ).toBe(callsAfterInit + 1);
+
+    // Switch to watchlater via SPA URL change; Enter must NOT trigger network refresh
+    rerender(
+      React.createElement(LibraryApp, {
+        currentUrl: 'https://www.bilibili.com/watchlater/#/list',
+        systemPrefersDark: false,
+        updateShadowTokens: vi.fn(),
+      }),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const wlCallsAfterInit = sendMessageMock.mock.calls.filter(
+      (c) => (c[0] as { type: string }).type === 'bui:library-watchlater',
+    ).length;
+    expect(wlCallsAfterInit).toBe(1);
+
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(
+      sendMessageMock.mock.calls.filter(
+        (c) => (c[0] as { type: string }).type === 'bui:library-watchlater',
+      ).length,
+    ).toBe(wlCallsAfterInit);
+
+    unmount();
+  });
+
+  it('prevents in-flight favorite removal from mutating another folder after switching folders', async () => {
+    document.cookie = 'bili_jct=csrf_token_test';
+    document.cookie = 'DedeUserID=42';
+
+    let resolveRemove!: (value: { ok: true; data: { deleted: boolean } }) => void;
+    const sharedCard = makeLibraryCard({
+      id: 'fav_1001_2',
+      oid: 1001,
+      title: 'Shared Card Across Folders',
+    });
+
+    const sendMessageMock = vi.fn().mockImplementation((req: { type: string; mediaId?: number }) => {
+      if (req.type === 'bui:library-fav-folders') {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            folders: [
+              { id: 101, title: 'Folder A', mediaCount: 5 },
+              { id: 202, title: 'Folder B', mediaCount: 3 },
+            ],
+          },
+        });
+      }
+      if (req.type === 'bui:library-fav-items') {
+        if (req.mediaId === 101) {
+          return Promise.resolve({
+            ok: true,
+            data: { cards: [sharedCard], hasMore: false, totalCount: 5 },
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          data: { cards: [sharedCard], hasMore: false, totalCount: 3 },
+        });
+      }
+      if (req.type === 'bui:library-fav-remove') {
+        return new Promise((resolve) => {
+          resolveRemove = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true, data: {} });
+    });
+    stubBrowserAndDom(sendMessageMock);
+
+    const { container, unmount } = render(
+      React.createElement(LibraryApp, {
+        currentUrl: 'https://www.bilibili.com/history?tab=favorites',
+        systemPrefersDark: false,
+        updateShadowTokens: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Click remove on Folder A's card (keeps request in flight)
+    const removeBtn = container.querySelector(
+      'button[title="移出当前收藏夹"]',
+    ) as HTMLButtonElement;
+    expect(removeBtn).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(removeBtn);
+    });
+
+    // Switch to Folder B while Folder A's removal is still in flight
+    const folderButtons = Array.from(container.querySelectorAll('button.bui-folder-pill'));
+    const folderBBtn = folderButtons.find((b) => b.textContent?.includes('Folder B'));
+    expect(folderBBtn).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(folderBBtn!);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Resolve Folder A's removal now that Folder B is active
+    await act(async () => {
+      resolveRemove({ ok: true, data: { deleted: true } });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Folder B's card with the same ID must NOT be removed from the active list
+    expect(container.querySelectorAll('.bui-lib-card')).toHaveLength(1);
+    expect(container.textContent).toContain('Shared Card Across Folders');
+
+    // Folder A's mediaCount should decrement from 5 -> 4, while Folder B stays at 3
+    const updatedFolders = Array.from(container.querySelectorAll('button.bui-folder-pill'));
+    const folderACount = updatedFolders
+      .find((b) => b.textContent?.includes('Folder A'))
+      ?.querySelector('.bui-folder-count')?.textContent;
+    const folderBCount = updatedFolders
+      .find((b) => b.textContent?.includes('Folder B'))
+      ?.querySelector('.bui-folder-count')?.textContent;
+    expect(folderACount).toBe('4');
+    expect(folderBCount).toBe('3');
+
+    unmount();
+  });
+
+  it('resets LibraryVideoCard isMuted back to true when stopPlayback runs between hover sessions', async () => {
+    vi.useFakeTimers();
+    const sendMessageMock = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        url: 'https://cdn.example.com/preview-1.mp4',
+        backupUrls: ['', 'https://cdn.example.com/preview-2.mp4'],
+      },
+    });
+    stubBrowserAndDom(sendMessageMock);
+
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+
+    const card = makeLibraryCard({ bvid: 'BV1MUTE01', cid: 777 });
+    const { container, unmount } = render(
+      React.createElement(LibraryVideoCard, {
+        card,
+        openInNewTab: true,
+        hoverPreviewEnabled: true,
+        isPreviewActive: true,
+        removeTitle: '移出',
+        onRemove: vi.fn(),
+        onPreviewStart: vi.fn(),
+        onPreviewStop: vi.fn(),
+      }),
+    );
+
+    const cardEl = container.querySelector('.bui-lib-card') as HTMLElement;
+    expect(cardEl).toBeTruthy();
+
+    // First hover session
+    await act(async () => {
+      fireEvent.mouseEnter(cardEl);
+      await vi.advanceTimersByTimeAsync(350);
+    });
+
+    const video1 = container.querySelector('video.bui-preview-video') as HTMLVideoElement;
+    expect(video1).toBeTruthy();
+    await act(async () => {
+      fireEvent.playing(video1);
+    });
+
+    const muteBtn1 = container.querySelector('button[title="开启预览声音"]') as HTMLButtonElement;
+    expect(muteBtn1).toBeTruthy();
+    expect(video1.muted).toBe(true);
+
+    // Unmute during first session
+    await act(async () => {
+      fireEvent.click(muteBtn1);
+    });
+    expect(container.querySelector('button[title="静音预览"]')).toBeTruthy();
+    expect(video1.muted).toBe(false);
+
+    // Leave card -> stopPlayback must reset isMuted to true
+    await act(async () => {
+      fireEvent.mouseLeave(cardEl);
+    });
+
+    // Second hover session must start muted again
+    await act(async () => {
+      fireEvent.mouseEnter(cardEl);
+      await vi.advanceTimersByTimeAsync(350);
+    });
+
+    const video2 = container.querySelector('video.bui-preview-video') as HTMLVideoElement;
+    expect(video2).toBeTruthy();
+    await act(async () => {
+      fireEvent.playing(video2);
+    });
+
+    expect(container.querySelector('button[title="开启预览声音"]')).toBeTruthy();
+    expect(video2.muted).toBe(true);
+
+    unmount();
   });
 });

@@ -2,6 +2,7 @@ import {
   ensureMomentsStyleInjected,
   hasMomentsVideoTab,
   isMomentsDetailRoute,
+  markMomentsReadyIfHydrated,
   MOMENTS_COMMENTS_SHADOW_ATTR,
   readActiveMomentsTabLabel,
   tagMomentsDomStructure,
@@ -12,19 +13,20 @@ import { useSettingsStore } from '../../src/stores/settings';
 import { buildShadowTokenCss } from '../../src/theme/tokens';
 import {
   findCommentsHostInComposedPath,
+  findNearestCommentShadowHostInComposedPath,
   injectCommentsShadowSubtree,
 } from '../../src/utils/comments-shadow';
 import { createReactShadowBridge } from '../../src/utils/react-shadow-ui';
 import MomentsOverlay from './MomentsOverlay';
-import './style.css';
+import momentsOverlayCss from './style.css?inline';
 
 export default defineContentScript({
   matches: ['*://t.bilibili.com/*'],
   runAt: 'document_end',
-  cssInjectionMode: 'ui',
+  cssInjectionMode: 'manual',
   async main(ctx) {
     const store = useSettingsStore();
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -161,7 +163,7 @@ export default defineContentScript({
       if (!momentsActive || momentsNativePeek) return;
       const now = Date.now();
       if (now - lastCommentsHoverAt < COMMENTS_HOVER_THROTTLE_MS) return;
-      const commentsHost = findCommentsHostInComposedPath(e);
+      const commentsHost = findNearestCommentShadowHostInComposedPath(e);
       if (!commentsHost) return;
       lastCommentsHoverAt = now;
       scheduleCommentsShadowPass(commentsHost, false);
@@ -262,15 +264,32 @@ export default defineContentScript({
     const handleActiveChange = (active: boolean, peek: boolean) => {
       momentsActive = active;
       momentsNativePeek = peek;
-      if (active && !peek) {
+      if (!active || peek) {
+        disconnectRuntime();
+      } else {
+        connectRuntime();
         scheduleTag(true);
       }
     };
+
+    const initialRoute = isPageEnabled(bridge.getState().currentUrl, store.settings.value);
+    if (
+      initialRoute.pageId === 'moments' &&
+      initialRoute.active &&
+      document.documentElement.dataset.buiMomentsNative !== 'true'
+    ) {
+      momentsActive = true;
+      ensureMomentsStyleInjected(document);
+      tagMomentsDomStructure(document, { includeCommentsShadow: false });
+      markMomentsReadyIfHydrated(document);
+      connectRuntime();
+    }
 
     const ui = await createShadowRootUi(ctx, {
       name: 'bili-glass-moments-overlay',
       position: 'overlay',
       zIndex: 2147482998,
+      css: momentsOverlayCss.replaceAll(':root', ':host'),
       isolateEvents: true,
       onMount(container, shadow) {
         return bridge.mountRoot(
@@ -305,14 +324,19 @@ export default defineContentScript({
           momentsNativePeek = false;
           ensureMomentsStyleInjected(document);
           tagMomentsDomStructure(document, { includeCommentsShadow: false });
+          markMomentsReadyIfHydrated(document, true);
+          connectRuntime();
+        } else {
+          momentsNativePeek = true;
+          disconnectRuntime();
         }
-        connectRuntime();
         if (!mounted) {
           ui.mount();
           mounted = true;
         }
       } else {
         momentsActive = false;
+        momentsNativePeek = false;
         disconnectRuntime();
         if (mounted) {
           ui.remove();

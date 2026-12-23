@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import HomeApp from '../entrypoints/home.content/HomeApp';
+import HomeFilterPanel from '../entrypoints/home.content/components/HomeFilterPanel';
+import VideoCard from '../entrypoints/home.content/components/VideoCard';
 import {
   filterHomeCards,
   formatCount,
@@ -387,6 +389,7 @@ describe('HomeApp floating refresh button on scroll', () => {
     expect(homeCss).toContain('.bui-floating-refresh-btn.is-visible:disabled');
     expect(homeCss).not.toMatch(/\.bui-floating-refresh-btn:disabled\s*\{/);
     expect(homeCss).toContain('visibility: hidden;');
+    expect(homeCss).toMatch(/@layer\s+components\s*\{[\s\S]*?\.bui-small-btn:hover\s*\{\s*background:\s*var\(--bui-accent-hover\);/);
   });
 
   it('resets loadingMore cleanly when a reset refresh interrupts an in-flight append request', async () => {
@@ -519,6 +522,455 @@ describe('HomeApp floating refresh button on scroll', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(sendMessageMock.mock.calls.length).toBe(callsBefore + 1);
+
+    unmount();
+  });
+});
+
+describe('Home regressions: IME guard, refresh errors, watch-later dedup, CSRF, and VideoCard preview', () => {
+  const makeCard = (id: string, title = `Video ${id}`): HomeVideoCard => ({
+    id,
+    bvid: id,
+    cid: 101,
+    kind: 'video',
+    title,
+    cover: 'https://i0.hdslb.com/bfs/archive/test.jpg',
+    durationSec: 180,
+    durationText: '03:00',
+    views: 12000,
+    danmaku: 50,
+    pubdate: 1700000000,
+    authorName: 'TestUP',
+    authorMid: 123,
+    authorFace: '',
+    badge: '',
+    href: `https://www.bilibili.com/video/${id}`,
+  });
+
+  const stubHomeBrowser = (sendMessageMock: ReturnType<typeof vi.fn>) => {
+    const storageSetMock = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('browser', {
+      runtime: { sendMessage: sendMessageMock },
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({}),
+          set: storageSetMock,
+          remove: vi.fn().mockResolvedValue(undefined),
+        },
+        onChanged: { addListener: vi.fn() },
+      },
+    });
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    vi.stubGlobal('scrollTo', vi.fn());
+    return { storageSetMock };
+  };
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.cookie = 'bili_jct=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  });
+
+  it('HomeFilterPanel ignores Enter during IME composition (isComposing / keyCode 229) and omits redundant bui-small-btn on TextureButton', async () => {
+    const { storageSetMock } = stubHomeBrowser(vi.fn());
+
+    const { container, unmount } = render(
+      <HomeFilterPanel
+        filters={DEFAULT_SETTINGS.features.homeFilters}
+        dismissedCount={0}
+        onClearDismissed={vi.fn()}
+      />,
+    );
+
+    // TextureButton accent buttons should not carry redundant bui-small-btn class
+    expect(container.querySelectorAll('.bui-small-btn')).toHaveLength(0);
+
+    const minViewsInput = container.querySelector('input[placeholder="最低播放量"]') as HTMLInputElement;
+    const minDurationInput = container.querySelector(
+      'input[placeholder="最短时长(秒)"]',
+    ) as HTMLInputElement;
+    const keywordInput = container.querySelector(
+      'input[placeholder="输入关键词按回车"]',
+    ) as HTMLInputElement;
+    const upInput = container.querySelector(
+      'input[placeholder="输入 UP 主昵称"]',
+    ) as HTMLInputElement;
+
+    fireEvent.change(minViewsInput, { target: { value: '5000' } });
+    fireEvent.change(minDurationInput, { target: { value: '90' } });
+    fireEvent.change(keywordInput, { target: { value: '标题党' } });
+    fireEvent.change(upInput, { target: { value: '测试UP' } });
+
+    // Dispatch Enter with isComposing: true on all 4 inputs -> must NOT submit
+    for (const input of [minViewsInput, minDurationInput, keywordInput, upInput]) {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'isComposing', { value: true });
+      await act(async () => {
+        input.dispatchEvent(ev);
+      });
+    }
+    expect(keywordInput.value).toBe('标题党');
+    expect(upInput.value).toBe('测试UP');
+    expect(storageSetMock).not.toHaveBeenCalled();
+
+    // Dispatch Enter with keyCode: 229 on all 4 inputs -> must NOT submit
+    for (const input of [minViewsInput, minDurationInput, keywordInput, upInput]) {
+      await act(async () => {
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+      });
+    }
+    expect(keywordInput.value).toBe('标题党');
+    expect(upInput.value).toBe('测试UP');
+    expect(storageSetMock).not.toHaveBeenCalled();
+
+    // Normal Enter submits keywordDraft & upDraft
+    await act(async () => {
+      fireEvent.keyDown(keywordInput, { key: 'Enter' });
+      fireEvent.keyDown(upInput, { key: 'Enter' });
+      await Promise.resolve();
+    });
+    expect(keywordInput.value).toBe('');
+    expect(upInput.value).toBe('');
+    expect(storageSetMock).toHaveBeenCalled();
+
+    unmount();
+  });
+
+  it('HomeApp preserves pagination and surfaces a toast when refresh fails while cards are displayed', async () => {
+    let callIdx = 0;
+    const sendMessageMock = vi.fn(() => {
+      callIdx++;
+      if (callIdx === 1) {
+        return Promise.resolve({
+          ok: true,
+          data: { cards: [makeCard('BV1PAGE1')], hasMore: true, nextOffset: 'cursor_1' },
+        });
+      }
+      if (callIdx === 2) {
+        return Promise.resolve({
+          ok: true,
+          data: { cards: [makeCard('BV1PAGE2')], hasMore: true, nextOffset: 'cursor_2' },
+        });
+      }
+      if (callIdx === 3) {
+        return Promise.resolve({ ok: false, error: '网络超时' });
+      }
+      return Promise.resolve({
+        ok: true,
+        data: { cards: [makeCard('BV1PAGE3')], hasMore: false, nextOffset: 'cursor_3' },
+      });
+    });
+    stubHomeBrowser(sendMessageMock);
+
+    const { container, unmount } = render(
+      <HomeApp
+        currentUrl="https://www.bilibili.com/"
+        systemPrefersDark={false}
+        updateShadowTokens={vi.fn()}
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Append page 2
+    const loadMoreBtn = container.querySelector(
+      '.bui-loadmore-wrap button.bui-ghost-btn',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(loadMoreBtn);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(sendMessageMock).toHaveBeenNthCalledWith(2, {
+      type: 'bui:home-feed',
+      tab: 'recommend',
+      page: 2,
+      offset: 'cursor_1',
+    });
+
+    // Trigger refresh (fails) -> cards remain, toast is shown, pagination refs are preserved
+    const refreshBtn = Array.from(container.querySelectorAll('button.bui-tab-btn')).find((b) =>
+      b.textContent?.includes('换一换'),
+    );
+    await act(async () => {
+      fireEvent.click(refreshBtn!);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const toast = container.querySelector('[role="status"]');
+    expect(toast?.textContent).toContain('网络超时');
+    expect(container.querySelectorAll('.bui-vcard')).toHaveLength(2);
+
+    // Next append must continue from page 3 and cursor_2 (NOT reset to page 2 / empty offset)
+    const loadMoreAfter = container.querySelector(
+      '.bui-loadmore-wrap button.bui-ghost-btn',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(loadMoreAfter);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(sendMessageMock).toHaveBeenNthCalledWith(4, {
+      type: 'bui:home-feed',
+      tab: 'recommend',
+      page: 3,
+      offset: 'cursor_2',
+    });
+
+    unmount();
+  });
+
+  it('HomeApp deduplicates rapid Watch Later clicks and handles malformed CSRF cookies safely', async () => {
+    let resolveWatchLater!: (v: unknown) => void;
+    const sendMessageMock = vi.fn((req: { type: string }) => {
+      if (req.type === 'bui:home-feed') {
+        return Promise.resolve({
+          ok: true,
+          data: { cards: [makeCard('BV1WL001')], hasMore: false },
+        });
+      }
+      if (req.type === 'bui:watchlater-toggle') {
+        return new Promise((resolve) => {
+          resolveWatchLater = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true, data: {} });
+    });
+    stubHomeBrowser(sendMessageMock);
+
+    // Malformed percent-encoded cookie that would throw URIError in bare decodeURIComponent
+    document.cookie = 'bili_jct=%E0%A4%A; path=/';
+
+    const { container, unmount } = render(
+      <HomeApp
+        currentUrl="https://www.bilibili.com/"
+        systemPrefersDark={false}
+        updateShadowTokens={vi.fn()}
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const wlBtn = container.querySelector(
+      'button[title="加入稍后再看"]',
+    ) as HTMLButtonElement;
+    expect(wlBtn).not.toBeNull();
+
+    // Double-click while first request is in flight -> only 1 proxy call sent with raw fallback CSRF
+    await act(async () => {
+      fireEvent.click(wlBtn);
+      fireEvent.click(wlBtn);
+    });
+
+    const wlCalls = sendMessageMock.mock.calls.filter(
+      (c) => (c[0] as { type: string }).type === 'bui:watchlater-toggle',
+    );
+    expect(wlCalls).toHaveLength(1);
+    expect(wlCalls[0]?.[0]).toEqual({
+      type: 'bui:watchlater-toggle',
+      bvid: 'BV1WL001',
+      add: true,
+      csrf: '%E0%A4%A',
+    });
+
+    // Resolve first request -> lock released, subsequent click is allowed
+    await act(async () => {
+      resolveWatchLater({ ok: true, data: { added: true } });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const removeBtn = container.querySelector(
+      'button[title="移出稍后再看"]',
+    ) as HTMLButtonElement;
+    expect(removeBtn).not.toBeNull();
+    await act(async () => {
+      fireEvent.click(removeBtn);
+    });
+    const wlCallsAfter = sendMessageMock.mock.calls.filter(
+      (c) => (c[0] as { type: string }).type === 'bui:watchlater-toggle',
+    );
+    expect(wlCallsAfter).toHaveLength(2);
+
+    unmount();
+  });
+
+  it('VideoCard resets isMuted on mouseleave and handles empty preview/backupUrls cleanly', async () => {
+    vi.useFakeTimers();
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const loadSpy = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+
+    try {
+      // 1. isMuted resets to true after mouseleave
+      const sendMessageMock = vi.fn().mockResolvedValue({
+        ok: true,
+        data: { url: 'https://cdn.example.com/preview1.mp4', backupUrls: [''] },
+      });
+      stubHomeBrowser(sendMessageMock);
+
+      const card1 = makeCard('BV1MUTE01');
+      const { container, unmount } = render(
+        <VideoCard
+          card={card1}
+          openInNewTab={false}
+          inWatchLater={false}
+          hoverPreviewEnabled={true}
+          isPreviewActive={true}
+          onToggleWatchLater={vi.fn()}
+          onDismiss={vi.fn()}
+          onPreviewStart={vi.fn()}
+          onPreviewStop={vi.fn()}
+        />,
+      );
+
+      const vcard = container.querySelector('.bui-vcard') as HTMLElement;
+      await act(async () => {
+        fireEvent.mouseEnter(vcard);
+        vi.advanceTimersByTime(350);
+        await Promise.resolve();
+      });
+
+      const video1 = container.querySelector('video.bui-preview-video') as HTMLVideoElement;
+      expect(video1).not.toBeNull();
+      expect(video1.muted).toBe(true);
+
+      await act(async () => {
+        fireEvent.playing(video1);
+      });
+
+      const unmuteBtn = container.querySelector(
+        'button[title="开启预览声音"]',
+      ) as HTMLButtonElement;
+      expect(unmuteBtn).not.toBeNull();
+      await act(async () => {
+        fireEvent.click(unmuteBtn);
+      });
+      expect(video1.muted).toBe(false);
+      expect(container.querySelector('button[title="静音预览"]')).not.toBeNull();
+
+      // Mouseleave stops playback and resets isMuted -> re-hover must start muted again
+      await act(async () => {
+        fireEvent.mouseLeave(vcard);
+      });
+      await act(async () => {
+        fireEvent.mouseEnter(vcard);
+        vi.advanceTimersByTime(350);
+        await Promise.resolve();
+      });
+      const video2 = container.querySelector('video.bui-preview-video') as HTMLVideoElement;
+      expect(video2).not.toBeNull();
+      expect(video2.muted).toBe(true);
+
+      // Firing error on video2 when only backup URL was empty string should clear loading & evict cache
+      const callsBeforeErr = sendMessageMock.mock.calls.length;
+      await act(async () => {
+        fireEvent.error(video2);
+      });
+      expect(container.querySelector('.bui-preview-loading')).toBeNull();
+
+      // Re-hovering after cache eviction triggers a new fetch
+      await act(async () => {
+        fireEvent.mouseLeave(vcard);
+        fireEvent.mouseEnter(vcard);
+        vi.advanceTimersByTime(350);
+        await Promise.resolve();
+      });
+      expect(sendMessageMock.mock.calls.length).toBe(callsBeforeErr + 1);
+
+      // 2. Completely empty url + backupUrls clears loading without mounting <video>
+      unmount();
+      const sendEmptyMock = vi.fn().mockResolvedValue({
+        ok: true,
+        data: { url: '', backupUrls: ['', ''] },
+      });
+      stubHomeBrowser(sendEmptyMock);
+
+      const card2 = makeCard('BV1EMPTY02');
+      const { container: container2, unmount: unmount2 } = render(
+        <VideoCard
+          card={card2}
+          openInNewTab={false}
+          inWatchLater={false}
+          hoverPreviewEnabled={true}
+          isPreviewActive={true}
+          onToggleWatchLater={vi.fn()}
+          onDismiss={vi.fn()}
+          onPreviewStart={vi.fn()}
+          onPreviewStop={vi.fn()}
+        />,
+      );
+
+      const vcard2 = container2.querySelector('.bui-vcard') as HTMLElement;
+      await act(async () => {
+        fireEvent.mouseEnter(vcard2);
+        vi.advanceTimersByTime(350);
+        await Promise.resolve();
+      });
+      expect(container2.querySelector('video.bui-preview-video')).toBeNull();
+      expect(container2.querySelector('.bui-preview-loading')).toBeNull();
+
+      unmount2();
+    } finally {
+      playSpy.mockRestore();
+      pauseSpy.mockRestore();
+      loadSpy.mockRestore();
+    }
+  });
+
+  it('HomeApp renders Frame-1 shimmer skeletons synchronously before feed resolves and transitions to video cards', async () => {
+    let resolveFeed!: (v: unknown) => void;
+    const sendMessageMock = vi.fn((req: { type: string }) => {
+      if (req.type === 'bui:home-feed') {
+        return new Promise((resolve) => {
+          resolveFeed = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true, data: {} });
+    });
+    stubHomeBrowser(sendMessageMock);
+
+    const { container, unmount } = render(
+      <HomeApp
+        currentUrl="https://www.bilibili.com/"
+        systemPrefersDark={false}
+        updateShadowTokens={vi.fn()}
+      />,
+    );
+
+    // Synchronously on initial render (before bui:home-feed resolves), 12 shimmer skeletons are shown
+    expect(container.querySelectorAll('.bui-skel-box')).toHaveLength(12);
+    expect(container.querySelectorAll('.bui-vcard a')).toHaveLength(0);
+    expect(sendMessageMock).toHaveBeenCalledWith({
+      type: 'bui:home-feed',
+      tab: 'recommend',
+      page: 1,
+      offset: '',
+    });
+
+    // Resolve feed -> skeletons disappear and video cards render cleanly
+    await act(async () => {
+      resolveFeed({
+        ok: true,
+        data: {
+          cards: [makeCard('BV1FRAME1A', 'Frame One Video A'), makeCard('BV1FRAME1B', 'Frame One Video B')],
+          hasMore: true,
+        },
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(container.querySelectorAll('.bui-skel-box')).toHaveLength(0);
+    expect(container.querySelectorAll('.bui-vcard')).toHaveLength(2);
+    expect(container.textContent).toContain('Frame One Video A');
+    expect(container.textContent).toContain('Frame One Video B');
 
     unmount();
   });

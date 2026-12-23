@@ -18,7 +18,7 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
   async main(ctx) {
     const store = useSettingsStore();
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -114,7 +114,8 @@ export default defineContentScript({
         return;
       }
 
-      const urls = [data.url, ...data.backupUrls];
+      const urls = [data.url, ...data.backupUrls].filter(Boolean);
+      if (urls.length === 0) return;
       let urlIdx = 0;
 
       const video = document.createElement('video');
@@ -142,6 +143,7 @@ export default defineContentScript({
         }
       });
       video.addEventListener('error', () => {
+        if (session !== previewSessionId || activeVideoEl !== video) return;
         if (urlIdx + 1 < urls.length) {
           urlIdx += 1;
           video.src = urls[urlIdx] ?? '';
@@ -163,6 +165,7 @@ export default defineContentScript({
       activeBarEl = bar;
 
       void video.play().catch(() => {
+        if (session !== previewSessionId || activeVideoEl !== video) return;
         stopSearchPreview();
       });
     }
@@ -198,13 +201,24 @@ export default defineContentScript({
 
     let rafId: number | null = null;
     const scheduleTag = () => {
-      if (!searchActive || searchNativePeek || rafId !== null) return;
+      if (
+        !searchActive ||
+        searchNativePeek ||
+        document.documentElement.dataset.buiSearchNative === 'true' ||
+        rafId !== null
+      ) {
+        return;
+      }
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         if (hoveredCard && !hoveredCard.isConnected) {
           stopSearchPreview();
         }
-        if (searchActive && !searchNativePeek) {
+        if (
+          searchActive &&
+          !searchNativePeek &&
+          document.documentElement.dataset.buiSearchNative !== 'true'
+        ) {
           tagSearchDomStructure(document);
         }
       });
@@ -263,10 +277,13 @@ export default defineContentScript({
       searchActive = active;
       searchNativePeek = peek;
       hoverPreviewEnabled = hoverEnabled;
-      if (!active || peek || !hoverEnabled) {
-        stopSearchPreview();
-      }
-      if (active && !peek) {
+      if (!active || peek) {
+        disconnectRuntime();
+      } else {
+        if (!hoverEnabled) {
+          stopSearchPreview();
+        }
+        connectRuntime();
         scheduleTag();
       }
     };
@@ -301,13 +318,18 @@ export default defineContentScript({
       const route = isPageEnabled(bridge.getState().currentUrl, store.settings.value);
       const shouldMount = route.pageId === 'search' && route.active;
       if (shouldMount) {
-        connectRuntime();
+        if (document.documentElement.dataset.buiSearchNative !== 'true') {
+          connectRuntime();
+        } else {
+          disconnectRuntime();
+        }
         if (!mounted) {
           ui.mount();
           mounted = true;
         }
       } else {
         searchActive = false;
+        searchNativePeek = false;
         disconnectRuntime();
         if (mounted) {
           ui.remove();
@@ -334,6 +356,7 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       searchActive = false;
+      searchNativePeek = false;
       unsubSettings();
       disconnectRuntime();
       mediaQuery.removeEventListener('change', onMediaChange);

@@ -15,6 +15,12 @@ import {
   WALLPAPER_DATA_STORAGE_KEY,
 } from '../src/stores/settings';
 import { DEFAULT_SETTINGS, mergeSettings } from '../src/stores/settings-schema';
+import { EARLY_PAGE_MASK_STYLE_ID } from '../src/theme/early-page-styles';
+import {
+  EARLY_STATE_COOKIE_NAME,
+  encodeEarlyCookiePayload,
+  readEarlyCookieFromDocument,
+} from '../src/theme/early-state';
 
 afterEach(() => {
   cleanup();
@@ -331,5 +337,79 @@ describe('useSettingsStore & updateSettings', () => {
     await shellStore.ready();
     expect(getMock).toHaveBeenCalledWith(WALLPAPER_DATA_STORAGE_KEY);
     expect(shellStore.localWallpaperDataUrl.value).toBe('data:image/png;base64,AAAA');
+  });
+
+  it('synchronously seeds store from early cookie before ready() resolves and mirrors updates to early cookie + page styles', async () => {
+    const seeded = mergeSettings({
+      ...DEFAULT_SETTINGS,
+      theme: {
+        ...DEFAULT_SETTINGS.theme,
+        mode: 'dark',
+        colorSource: 'custom',
+        customAccentHex: '#38BDF8',
+      },
+      pageToggles: {
+        ...DEFAULT_SETTINGS.pageToggles,
+        video: false,
+      },
+    });
+    document.cookie = `${EARLY_STATE_COOKIE_NAME}=${encodeEarlyCookiePayload(seeded, 1760000000000)}; path=/`;
+
+    const deferred: { resolve: ((val: Record<string, unknown>) => void) | null } = {
+      resolve: null,
+    };
+    const getMock = vi.fn(
+      () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    );
+
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: getMock,
+          set: vi.fn().mockResolvedValue(undefined),
+          remove: vi.fn().mockResolvedValue(undefined),
+        },
+        onChanged: {
+          addListener: vi.fn(),
+        },
+      },
+    });
+
+    const store = useSettingsStore();
+    // Synchronously available before browser.storage.local.get resolves
+    expect(store.initialized.value).toBe(false);
+    expect(store.settings.value.theme.mode).toBe('dark');
+    expect(store.settings.value.theme.colorSource).toBe('custom');
+    expect(store.settings.value.theme.customAccentHex).toBe('#38BDF8');
+    expect(store.settings.value.pageToggles.video).toBe(false);
+
+    // Resolve async storage load with final settings
+    deferred.resolve?.({
+      [SETTINGS_STORAGE_KEY]: {
+        ...seeded,
+        theme: { ...seeded.theme, presetId: 'mint' },
+      },
+    });
+    await store.ready();
+    expect(store.initialized.value).toBe(true);
+    expect(store.settings.value.theme.presetId).toBe('mint');
+
+    // updateSettings persists early cookie immediately
+    await updateSettings((d) => {
+      d.theme.mode = 'light';
+      d.theme.presetId = 'amber';
+    });
+    const cookie = readEarlyCookieFromDocument(document);
+    expect(cookie?.settings.theme.mode).toBe('light');
+    expect(cookie?.settings.theme.presetId).toBe('amber');
+
+    // syncDocumentTheme injects early page mask on home and promotes to head
+    syncDocumentTheme(document, 'https://www.bilibili.com/', store.settings.value, '', false);
+    const maskEl = document.getElementById(EARLY_PAGE_MASK_STYLE_ID);
+    expect(maskEl).not.toBeNull();
+    expect(maskEl?.parentElement).toBe(document.head);
   });
 });

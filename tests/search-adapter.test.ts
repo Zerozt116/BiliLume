@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SearchOverlay from '../entrypoints/search.content/SearchOverlay';
 import {
   buildSearchStyleCss,
+  clearSearchDomTags,
   extractSearchKeywordFromUrl,
   SEARCH_STYLE_ELEMENT_ID,
   tagSearchDomStructure,
@@ -8,9 +12,12 @@ import {
 } from '../src/adapters/search/search-adapter';
 
 afterEach(() => {
+  cleanup();
+  untagSearchDomStructure(document);
+  document.documentElement.removeAttribute('data-bui-search-native');
+  document.documentElement.removeAttribute('data-bui-native-peek');
   document.body.innerHTML = '';
   document.head.innerHTML = '';
-  document.documentElement.removeAttribute('data-bui-search-native');
 });
 
 describe('extractSearchKeywordFromUrl', () => {
@@ -173,6 +180,174 @@ describe('tagSearchDomStructure & untagSearchDomStructure', () => {
       document.getElementById('hydration-slot')?.hasAttribute('data-bui-search-hidden-header'),
     ).toBe(false);
   });
+
+  it('hides standalone ad banners in .search-all-list without hiding direct-child result grids or cards', () => {
+    document.body.innerHTML = `
+      <div class="search-all-list">
+        <div class="promo-banner" id="standalone-ad">
+          <a href="https://cm.bilibili.com/banner/99">Ad Banner</a>
+        </div>
+        <div class="video-list" id="direct-video-list">
+          <div class="col_3" id="inner-ad-cell">
+            <div class="bili-video-card"><a href="https://cm.bilibili.com/ad/2">Ad Card</a></div>
+          </div>
+          <div class="col_3" id="inner-real-cell">
+            <div class="bili-video-card"><a href="https://www.bilibili.com/video/BV1REAL001">Real</a></div>
+          </div>
+        </div>
+        <div class="media-card" id="direct-media-card">
+          <a href="https://game.bilibili.com/promo">Official Game Link</a>
+        </div>
+        <div class="b-user-info-card" id="direct-user-card">
+          <a href="https://game.bilibili.com/user-game">UP Game Link</a>
+        </div>
+        <div class="bili-live-card" id="direct-live-card">
+          <a href="https://cm.bilibili.com/live-promo">Live Promo</a>
+        </div>
+      </div>
+    `;
+
+    tagSearchDomStructure(document);
+
+    expect(document.getElementById('standalone-ad')?.getAttribute('data-bui-search-ad')).toBe(
+      'true',
+    );
+    expect(document.getElementById('direct-video-list')?.getAttribute('data-bui-search-ad')).toBeNull();
+    expect(document.getElementById('direct-video-list')?.getAttribute('data-bui-search-grid')).toBe(
+      'true',
+    );
+    expect(document.getElementById('inner-ad-cell')?.getAttribute('data-bui-search-ad')).toBe(
+      'true',
+    );
+    expect(document.getElementById('inner-real-cell')?.getAttribute('data-bui-search-ad')).toBeNull();
+    expect(document.getElementById('direct-media-card')?.getAttribute('data-bui-search-ad')).toBeNull();
+    expect(document.getElementById('direct-user-card')?.getAttribute('data-bui-search-ad')).toBeNull();
+    expect(document.getElementById('direct-live-card')?.getAttribute('data-bui-search-ad')).toBeNull();
+  });
+
+  it('keeps cards with both commercial and real video links unless an explicit ad marker is present', () => {
+    document.body.innerHTML = `
+      <div class="video-list">
+        <div class="col_3" id="mixed-organic">
+          <div class="bili-video-card">
+            <a href="https://www.bilibili.com/video/BV1MIX0001">Game Review</a>
+            <a href="https://game.bilibili.com/detail/123">Game Tag</a>
+          </div>
+        </div>
+        <div class="col_3" id="mixed-explicit-ad">
+          <div class="bili-video-card">
+            <span class="bili-video-card__info--ad">广告</span>
+            <a href="https://www.bilibili.com/video/BV1MIX0002">Sponsored</a>
+            <a href="https://game.bilibili.com/detail/456">Sponsor Link</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagSearchDomStructure(document);
+
+    expect(document.getElementById('mixed-organic')?.getAttribute('data-bui-search-ad')).toBeNull();
+    expect(document.getElementById('mixed-explicit-ad')?.getAttribute('data-bui-search-ad')).toBe(
+      'true',
+    );
+  });
+
+  it('clearSearchDomTags preserves native-peek flags and style element, and untagSearchDomStructure checks ownedPeek', () => {
+    document.body.innerHTML = `
+      <div id="i_cecream">
+        <div id="hdr-wrap"><div class="bili-header">Header</div></div>
+        <div class="video-list" id="grid">
+          <div class="col_3" id="ad-cell">
+            <div class="bili-video-card"><a href="https://cm.bilibili.com/1">Ad</a></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const style = document.createElement('style');
+    style.id = SEARCH_STYLE_ELEMENT_ID;
+    document.head.appendChild(style);
+    document.documentElement.dataset.buiSearchNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+
+    tagSearchDomStructure(document);
+    clearSearchDomTags(document);
+
+    expect(document.querySelector('[data-bui-search-grid]')).toBeNull();
+    expect(document.querySelector('[data-bui-search-ad]')).toBeNull();
+    expect(document.querySelector('[data-bui-search-hidden-header]')).toBeNull();
+    expect(document.documentElement.dataset.buiSearchNative).toBe('true');
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+    expect(document.getElementById(SEARCH_STYLE_ELEMENT_ID)).not.toBeNull();
+
+    // Owned by Search -> untag removes both data-bui-search-native and data-bui-native-peek
+    untagSearchDomStructure(document);
+    expect(document.documentElement.hasAttribute('data-bui-search-native')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
+    expect(document.getElementById(SEARCH_STYLE_ELEMENT_ID)).toBeNull();
+
+    // Owned by another adapter -> untag preserves data-bui-native-peek
+    document.documentElement.dataset.buiNativePeek = 'true';
+    untagSearchDomStructure(document);
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+  });
+});
+
+describe('SearchOverlay Native Peek', () => {
+  it('synchronously toggles Native Peek, removes/restores style and tags, and notifies onActiveChange', () => {
+    document.body.innerHTML = `
+      <div class="search-page-video">
+        <div class="video-list" id="search-grid">
+          <div class="col_3" id="search-ad">
+            <div class="bili-video-card"><a href="https://cm.bilibili.com/promo">Ad</a></div>
+          </div>
+          <div class="col_3" id="search-real">
+            <div class="bili-video-card"><a href="https://www.bilibili.com/video/BV1SRCH01">Real</a></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const onActiveChange = vi.fn();
+    const updateShadowTokens = vi.fn();
+    const { getByRole } = render(
+      React.createElement(SearchOverlay, {
+        currentUrl: 'https://search.bilibili.com/all?keyword=test',
+        systemPrefersDark: false,
+        updateShadowTokens,
+        onActiveChange,
+      }),
+    );
+
+    expect(document.getElementById(SEARCH_STYLE_ELEMENT_ID)).not.toBeNull();
+    expect(document.getElementById('search-grid')?.getAttribute('data-bui-search-grid')).toBe(
+      'true',
+    );
+    expect(document.getElementById('search-ad')?.getAttribute('data-bui-search-ad')).toBe('true');
+
+    onActiveChange.mockClear();
+    const btn = getByRole('button');
+    fireEvent.click(btn);
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, true, expect.any(Boolean));
+    expect(document.documentElement.dataset.buiSearchNative).toBe('true');
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+    expect(document.getElementById(SEARCH_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.querySelector('[data-bui-search-grid]')).toBeNull();
+    expect(document.querySelector('[data-bui-search-ad]')).toBeNull();
+
+    onActiveChange.mockClear();
+    fireEvent.click(btn);
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, false, expect.any(Boolean));
+    expect(document.documentElement.hasAttribute('data-bui-search-native')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
+    expect(document.getElementById(SEARCH_STYLE_ELEMENT_ID)).not.toBeNull();
+    expect(document.getElementById('search-grid')?.getAttribute('data-bui-search-grid')).toBe(
+      'true',
+    );
+    expect(document.getElementById('search-ad')?.getAttribute('data-bui-search-ad')).toBe('true');
+  });
 });
 
 describe('buildSearchStyleCss', () => {
@@ -210,5 +385,10 @@ describe('buildSearchStyleCss', () => {
     expect(css).toContain('em.keyword');
     expect(css).toContain('color: var(--bui-accent) !important');
     expect(css).toContain('#i_cecream :is(.media-card, .b-user-info-card) .bili-video-card');
+    expect(css).toContain('.__scale-wrap:not(.bili-video-card__image):not(.bili-video-card__image *)');
+    expect(css).toContain('.bili-video-card__cover:not(.bili-video-card__image *):not(.bili-video-card__image--wrap *)');
+    expect(css).not.toContain(
+      'html[data-bui-active="true"][data-bui-page="search"]:not([data-bui-search-native="true"]) .bili-video-card__cover,\n',
+    );
   });
 });

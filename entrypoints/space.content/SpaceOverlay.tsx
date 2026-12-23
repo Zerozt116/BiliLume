@@ -50,9 +50,11 @@ export default function SpaceOverlay({
 
   useEffect(() => {
     if (isSpaceActive) {
-      ensureSpaceStyleInjected();
       if (!nativePeek) {
+        ensureSpaceStyleInjected();
         tagSpaceDomStructure(document);
+      } else {
+        document.getElementById(SPACE_STYLE_ELEMENT_ID)?.remove();
       }
     } else {
       setNativePeek(false);
@@ -73,11 +75,15 @@ export default function SpaceOverlay({
     if (next) {
       document.documentElement.dataset.buiSpaceNative = 'true';
       document.documentElement.dataset.buiNativePeek = 'true';
+      onActiveChange(isSpaceActive, true, settings.features.homeHoverPreview);
+      document.getElementById(SPACE_STYLE_ELEMENT_ID)?.remove();
       clearSpaceDomTags(document);
     } else {
       document.documentElement.removeAttribute('data-bui-space-native');
       document.documentElement.removeAttribute('data-bui-native-peek');
+      ensureSpaceStyleInjected();
       tagSpaceDomStructure(document);
+      onActiveChange(isSpaceActive, false, settings.features.homeHoverPreview);
     }
   };
 

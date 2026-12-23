@@ -109,7 +109,7 @@ BiliLume/
 │   ├── components/                   # 线性矢量图标（BuiIcon）、动态徽标（BuiLogo）与 Cult UI 质感原语（cult/）
 │   ├── stores/                       # 配置 Schema 与跨标签页响应式存储
 │   ├── styles/                       # Tailwind CSS v4 Shadow DOM 样式基座与主题令牌桥接
-│   ├── theme/                        # OKLCH 色彩空间计算、内置预设与主题令牌生成
+│   ├── theme/                        # OKLCH 色彩空间计算、内置预设、跨子域首帧快照与页面级样式前置注入
 │   └── utils/                        # WBI 签名、Shadow DOM 挂载与评论区穿透、后台通信与预览缓存
 └── tests/                            # 单元测试套件（Vitest + React Testing Library + Happy DOM）
 ```

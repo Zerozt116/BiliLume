@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   clearMomentsItemTags,
   ensureMomentsStyleInjected,
+  MOMENTS_STYLE_ELEMENT_ID,
   removeMomentsCommentsShadowStyles,
   tagMomentsDomStructure,
   toggleMomentsVideoOnlyFilter,
@@ -90,7 +91,11 @@ export default function MomentsOverlay({
 
   useEffect(() => {
     if (isMomentsActive) {
-      ensureMomentsStyleInjected(document);
+      if (!nativePeek) {
+        ensureMomentsStyleInjected(document);
+      } else {
+        document.getElementById(MOMENTS_STYLE_ELEMENT_ID)?.remove();
+      }
     } else {
       setNativePeek(false);
       setVideoOnly(false);
@@ -118,6 +123,8 @@ export default function MomentsOverlay({
     if (next) {
       document.documentElement.dataset.buiMomentsNative = 'true';
       document.documentElement.dataset.buiNativePeek = 'true';
+      onActiveChange(isMomentsActive, next);
+      document.getElementById(MOMENTS_STYLE_ELEMENT_ID)?.remove();
       clearMomentsItemTags(document);
       removeMomentsCommentsShadowStyles(document);
       if (videoOnly) {
@@ -127,6 +134,8 @@ export default function MomentsOverlay({
     } else {
       document.documentElement.removeAttribute('data-bui-moments-native');
       document.documentElement.removeAttribute('data-bui-native-peek');
+      onActiveChange(isMomentsActive, next);
+      ensureMomentsStyleInjected(document);
       tagMomentsDomStructure(document);
     }
   };

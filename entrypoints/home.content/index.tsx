@@ -3,15 +3,15 @@ import { useSettingsStore } from '../../src/stores/settings';
 import { buildShadowTokenCss } from '../../src/theme/tokens';
 import { createReactShadowBridge } from '../../src/utils/react-shadow-ui';
 import HomeApp from './HomeApp';
-import './style.css';
+import homeCss from './style.css?inline';
 
 export default defineContentScript({
   matches: ['*://www.bilibili.com/*'],
   runAt: 'document_end',
-  cssInjectionMode: 'ui',
+  cssInjectionMode: 'manual',
   async main(ctx) {
     const store = useSettingsStore();
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -28,6 +28,7 @@ export default defineContentScript({
       position: 'inline',
       anchor: 'body',
       append: 'first',
+      css: homeCss.replaceAll(':root', ':host'),
       isolateEvents: true,
       onMount(container, shadow) {
         return bridge.mountRoot(

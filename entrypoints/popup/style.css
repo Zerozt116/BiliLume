@@ -22,10 +22,12 @@ body {
 }
 
 .popup-wrap {
+  min-height: 100vh;
   padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  color: var(--bui-text-1, #181b24);
   background:
     radial-gradient(circle at 12% 10%, var(--bui-ambient-1, rgba(251, 114, 153, 0.2)), transparent 50%),
     radial-gradient(circle at 88% 15%, var(--bui-ambient-2, rgba(129, 140, 248, 0.16)), transparent 52%),

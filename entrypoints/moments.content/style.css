@@ -20,79 +20,41 @@
   box-sizing: border-box;
 }
 
-.bui-moments-fab-group {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 2147482998;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: auto;
-}
+@layer components {
+  .bui-moments-fab-group {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 2147482998;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+  }
 
-.bui-moments-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: var(--bui-glass-bg-elevated, rgba(24, 29, 40, 0.82));
-  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
-  border: 1px solid var(--bui-glass-border, rgba(255, 255, 255, 0.2));
-  box-shadow: var(--bui-glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.2));
-  color: var(--bui-text-1, #f1f5f9);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-}
-
-.bui-moments-pill-btn:hover,
-.bui-moments-pill-btn.is-active,
-.bui-moments-icon-btn:hover {
-  background: var(--bui-accent, #fb7299);
-  color: var(--bui-accent-fg, #ffffff);
-  border-color: transparent;
-}
-
-.bui-moments-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 12px;
-  background: var(--bui-glass-bg-elevated, rgba(24, 29, 40, 0.82));
-  -webkit-backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
-  backdrop-filter: var(--bui-glass-filter, blur(var(--bui-glass-blur, 16px)));
-  border: 1px solid var(--bui-glass-border, rgba(255, 255, 255, 0.2));
-  box-shadow: var(--bui-glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.2));
-  color: var(--bui-text-1, #f1f5f9);
-  font-family: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-}
-
-.bui-moments-pill-btn:focus-visible,
-.bui-moments-icon-btn:focus-visible {
-  outline: 2px solid var(--bui-accent, #fb7299);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
   .bui-moments-pill-btn,
   .bui-moments-icon-btn {
-    transition: none;
+    font-family: inherit;
+    pointer-events: auto;
   }
-  .bui-moments-pill-btn:hover,
-  .bui-moments-pill-btn.is-active,
-  .bui-moments-icon-btn:hover {
-    transform: none;
+
+  .bui-moments-pill-btn.is-active {
+    background: var(--bui-accent, #fb7299);
+    color: var(--bui-accent-fg, #ffffff);
+    border-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bui-moments-pill-btn,
+    .bui-moments-icon-btn {
+      transition: none;
+    }
+    .bui-moments-pill-btn:hover,
+    .bui-moments-pill-btn.is-active,
+    .bui-moments-icon-btn:hover {
+      transform: none;
+    }
   }
 }

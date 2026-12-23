@@ -5,6 +5,9 @@ import {
 
 export const MOMENTS_STYLE_ELEMENT_ID = 'bui-moments-styles';
 export const MOMENTS_COMMENTS_SHADOW_ATTR = 'data-bui-moments-comments-shadow';
+export const MOMENTS_READY_ATTR = 'data-bui-moments-ready';
+export const MOMENTS_HYDRATED_SELECTOR =
+  '.bili-dyn-publishing, .bili-dyn-item, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-detail, .opus-detail, .bili-opus-view, .bili-dyn-empty, .bili-dyn-list-no-more';
 
 const VIDEO_DYNAMIC_SELECTOR =
   '.bili-dyn-card-video, .bili-dyn-card-pgc, a[href*="/video/"], a[href*="/bangumi/play/"]';
@@ -371,6 +374,7 @@ function tagMomentsComposerControls(doc: Document): void {
     const candidates = composer.querySelectorAll<HTMLElement>(PUB_CONTROL_SELECTOR);
     for (const candidate of Array.from(candidates)) {
       if (isInsideFloatingPopover(candidate, composer)) continue;
+      if (isElementHidden(candidate, composer)) continue;
       if (taggedRows.has(candidate) || taggedPills.has(candidate)) continue;
       if (candidate.closest('[data-bui-moments-topic-row], [data-bui-moments-topic-pill]')) {
         continue;
@@ -378,6 +382,7 @@ function tagMomentsComposerControls(doc: Document): void {
       const text = (candidate.textContent ?? '').replace(/\s+/g, '');
       if (!PUBLISH_LABEL_RE.test(text)) continue;
       const btn = resolveComposerPill(candidate, composer);
+      if (isElementHidden(btn, composer)) continue;
       if (!PUBLISH_LABEL_RE.test((btn.textContent ?? '').replace(/\s+/g, ''))) continue;
       if (!btn.matches('button, [role="button"]')) {
         const hasDeeperPubControl = Array.from(
@@ -680,6 +685,20 @@ export function tagMomentsDomStructure(
   }
 }
 
+export function markMomentsReadyIfHydrated(doc: Document = document, force = false): boolean {
+  if (doc.documentElement.dataset.buiMomentsNative === 'true') {
+    return false;
+  }
+  if (!force && doc.querySelector(MOMENTS_HYDRATED_SELECTOR) === null) {
+    return false;
+  }
+  tagMomentsDomStructure(doc, { includeCommentsShadow: false });
+  if (doc.documentElement.dataset.buiMomentsReady !== 'true') {
+    doc.documentElement.dataset.buiMomentsReady = 'true';
+  }
+  return true;
+}
+
 /**
  * Toggles video-only filtering on t.bilibili.com:
  * - Sets/removes html[data-bui-moments-video-only="true"] (works even on single-UP sub-feeds)
@@ -771,6 +790,7 @@ export function untagMomentsDomStructure(doc: Document = document): void {
     doc.documentElement.removeAttribute('data-bui-native-peek');
   }
   doc.documentElement.removeAttribute('data-bui-moments-video-only');
+  doc.documentElement.removeAttribute(MOMENTS_READY_ATTR);
   doc.getElementById(MOMENTS_STYLE_ELEMENT_ID)?.remove();
 
   clearMomentsItemTags(doc);
@@ -803,6 +823,12 @@ ${S} {
   --bg2_float: var(--bui-popover-subtle);
 }
 
+/* Pre-hydration opacity cloak (preserves real layout geometry while preventing native flash) */
+${S}:not([data-bui-moments-ready="true"]) body > :not(bili-glass-shell):not(bili-glass-moments-overlay):not(#bui-wallpaper-layer):not(script):not(style) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 ${S} #app,
 ${S} .international-home,
 ${S} .bili-dyn-home,
@@ -812,6 +838,9 @@ ${S} .opus-detail,
 ${S} .bili-opus-view,
 ${S} .dyn-home,
 ${S} .bili-dyn-list,
+${S} body > div:not(#bui-wallpaper-layer):not([id^="bili-glass"]):not(.bili-modal):not(.vui_dialog):not([role="dialog"]):not([class*="viewer"]):not([class*="pswp"]):not([data-bui-moments-popover="true"]),
+${S} #app > div:not(.bili-modal):not(.vui_dialog):not([role="dialog"]):not([class*="viewer"]):not([class*="pswp"]):not([data-bui-moments-popover="true"]),
+${S} #app > section,
 ${S} body > :not(#bui-wallpaper-layer):has(.bili-dyn-home--member, .bili-dyn-detail, .opus-detail, .bili-opus-view),
 ${S} #app > :has(.bili-dyn-home--member, .bili-dyn-detail, .opus-detail, .bili-opus-view),
 ${S} #app > * > :has(.bili-dyn-home--member, .bili-dyn-detail, .opus-detail, .bili-opus-view) {
@@ -837,8 +866,12 @@ ${S} [data-bui-moments-bg="true"] {
 }
 
 /* ===== 1. HIDE LEFT & RIGHT DISTRACTION SIDEBARS & ADS ===== */
+${S} .bili-dyn-home > aside,
 ${S} .bili-dyn-home--member > aside.left,
 ${S} .bili-dyn-home--member > aside.right,
+${S} .bili-dyn-version-control,
+${S} .bili-footer,
+${S} .international-footer,
 ${S} .bili-dyn-search-trendings,
 ${S} .bili-dyn-banner,
 ${S} .bili-dyn-ads,
@@ -862,6 +895,11 @@ ${S}[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"] {
 }
 
 /* ===== 2. CENTERED SINGLE-COLUMN IMMERSIVE STREAM (MAX-WIDTH 740PX) ===== */
+${S} .bili-dyn-home:not(:has(.bili-dyn-home--member)) {
+  max-width: 740px !important;
+  margin: 0 auto !important;
+}
+
 ${S} .bili-dyn-home--member {
   display: flex !important;
   justify-content: center !important;
@@ -1415,6 +1453,12 @@ ${S} .bili-dyn-list__status {
   color: var(--bui-text-3) !important;
 }
 
+${S} :is(.bili-dyn-list, .bili-dyn-up-list, main) :is(.bili-skeleton, .bili-dyn-skeleton, [class*="dyn-skeleton"], [class*="item-skeleton"]) {
+  background: var(--bui-glass-bg) !important;
+  border: 1px solid var(--bui-glass-border) !important;
+  border-radius: 18px !important;
+}
+
 ${S} .bili-dyn-list__item,
 ${S} .bili-dyn-item {
   position: relative !important;
@@ -1880,7 +1924,7 @@ ${S} :is(.bili-emoji-picker, .bili-dyn-emoji, .bili-dyn-publishing__emoji, .emoj
   border-top: 1px solid var(--bui-divider) !important;
 }
 
-${S} :is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item, .opus-detail__content, .bili-opus-view) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, [role="dialog"]) {
+${S} :is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item, .opus-detail__content, .bili-opus-view, .bili-modal, .vui_dialog) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, .bili-user-profile, .bili-user-profile-view, [role="dialog"]) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }

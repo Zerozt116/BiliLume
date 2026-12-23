@@ -51,14 +51,31 @@ export default function PopupApp() {
     }
   }, [settings.theme.customAccentHex, hexFocused]);
 
+  const resolvedMode = resolveColorMode(settings.theme.mode, systemDark);
+
   const popupStyleVars = useMemo(() => {
-    const mode = resolveColorMode(settings.theme.mode, systemDark);
     const seed = resolveSeedHex(settings.theme);
-    return deriveThemePalette(seed, mode, {
+    return deriveThemePalette(seed, resolvedMode, {
       ambientFollowAccent: settings.theme.ambientFollowAccent,
       glassBlurLevel: settings.theme.glassBlurLevel,
     }).vars as CSSProperties;
-  }, [settings.theme, systemDark]);
+  }, [settings.theme, resolvedMode]);
+
+  useEffect(() => {
+    const prevColorScheme = document.documentElement.style.colorScheme;
+    const prevBg = document.body.style.background;
+    const prevColor = document.body.style.color;
+    document.documentElement.style.colorScheme = resolvedMode;
+    document.body.style.background = String(
+      popupStyleVars['--bui-bg-canvas' as keyof CSSProperties] ?? '',
+    );
+    document.body.style.color = String(popupStyleVars['--bui-text-1' as keyof CSSProperties] ?? '');
+    return () => {
+      document.documentElement.style.colorScheme = prevColorScheme;
+      document.body.style.background = prevBg;
+      document.body.style.color = prevColor;
+    };
+  }, [resolvedMode, popupStyleVars]);
 
   const toggleMaster = () => {
     void updateSettings((d) => {

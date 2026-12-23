@@ -568,4 +568,99 @@ describe('createBgProxyHandler', () => {
       expect(loggedIn.data.mid).toBe(9527);
     }
   });
+
+  it('filters out malformed and non-http backup_url / backupUrl entries in video preview responses', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/x/web-interface/nav')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              wbi_img: {
+                img_url: 'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+                sub_url: 'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/player/wbi/playurl') && url.includes('bvid=BV1MP4BAD')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              durl: [
+                {
+                  url: 'https://upos-sz-mirror.bilivideo.com/good.mp4',
+                  backup_url: [
+                    'javascript:alert(1)',
+                    'ftp://invalid.bilivideo.com/a.mp4',
+                    'not a url',
+                    'http://upos-bk.bilivideo.com/valid.mp4',
+                  ],
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/x/player/wbi/playurl') && url.includes('bvid=BV1DASHBAD')) {
+        if (url.includes('fnval=1&')) {
+          return new Response(JSON.stringify({ code: 0, data: { durl: [] } }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              dash: {
+                video: [
+                  {
+                    codecid: 7,
+                    bandwidth: 450000,
+                    baseUrl: 'https://upos-dash.bilivideo.com/good.m4s',
+                    backupUrl: [
+                      'data:video/mp4;base64,AAAA',
+                      'chrome-extension://abc/x.m4s',
+                      'http://upos-dash-bk.bilivideo.com/valid.m4s',
+                    ],
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: -404 }), { status: 404 });
+    });
+
+    const handler = createBgProxyHandler({ fetchImpl: fetcher, now: () => 50_000 });
+
+    const mp4Res = await handler({ type: 'bui:video-preview', bvid: 'BV1MP4BAD', cid: 1001 });
+    expect(mp4Res).toEqual({
+      ok: true,
+      data: {
+        url: 'https://upos-sz-mirror.bilivideo.com/good.mp4',
+        backupUrls: ['https://upos-bk.bilivideo.com/valid.mp4'],
+      },
+    });
+    if (mp4Res.ok && 'backupUrls' in mp4Res.data) {
+      expect(mp4Res.data.backupUrls).not.toContain('');
+    }
+
+    const dashRes = await handler({ type: 'bui:video-preview', bvid: 'BV1DASHBAD', cid: 1002 });
+    expect(dashRes).toEqual({
+      ok: true,
+      data: {
+        url: 'https://upos-dash.bilivideo.com/good.m4s',
+        backupUrls: ['https://upos-dash-bk.bilivideo.com/valid.m4s'],
+      },
+    });
+    if (dashRes.ok && 'backupUrls' in dashRes.data) {
+      expect(dashRes.data.backupUrls).not.toContain('');
+    }
+  });
 });

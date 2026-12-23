@@ -12,6 +12,7 @@ import { useSettingsStore } from '../../src/stores/settings';
 import { buildShadowTokenCss } from '../../src/theme/tokens';
 import {
   findCommentsHostInComposedPath,
+  findNearestCommentShadowHostInComposedPath,
   injectCommentsShadowSubtree,
 } from '../../src/utils/comments-shadow';
 import { isPlayerFullscreen, isPlayerWidescreen } from '../../src/utils/dom';
@@ -32,7 +33,7 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
   async main(ctx) {
     const store = useSettingsStore();
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -140,11 +141,41 @@ export default defineContentScript({
       runAttempt();
     }
 
+    const cancelPendingVideoWork = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (commentsRafId !== null) {
+        window.cancelAnimationFrame(commentsRafId);
+        commentsRafId = null;
+      }
+      if (commentsShadowTimer !== null) {
+        window.clearTimeout(commentsShadowTimer);
+        commentsShadowTimer = null;
+      }
+      if (commentsShadowLateTimer !== null) {
+        window.clearTimeout(commentsShadowLateTimer);
+        commentsShadowLateTimer = null;
+      }
+    };
+
     const scheduleTag = () => {
-      if (!videoActive || videoNativePeek || rafId !== null) return;
+      if (
+        !videoActive ||
+        videoNativePeek ||
+        document.documentElement.dataset.buiVideoNative === 'true' ||
+        rafId !== null
+      ) {
+        return;
+      }
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        if (videoActive && !videoNativePeek) {
+        if (
+          videoActive &&
+          !videoNativePeek &&
+          document.documentElement.dataset.buiVideoNative !== 'true'
+        ) {
           tagVideoDomStructure(document);
           syncUpPanelResizeObserver();
         }
@@ -197,7 +228,7 @@ export default defineContentScript({
       }
 
       if (needsScreenSync) scheduleFullscreenSync();
-      if (needsTagSync) scheduleTag();
+      if (needsTagSync && !videoNativePeek) scheduleTag();
     });
 
     const scheduleCommentsShadowPass = (commentsHost: Element, includeDelayed = true) => {
@@ -206,7 +237,11 @@ export default defineContentScript({
       }
       commentsRafId = window.requestAnimationFrame(() => {
         commentsRafId = null;
-        if (videoActive && !videoNativePeek) {
+        if (
+          videoActive &&
+          !videoNativePeek &&
+          document.documentElement.dataset.buiVideoNative !== 'true'
+        ) {
           injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
         }
       });
@@ -219,13 +254,21 @@ export default defineContentScript({
       }
       commentsShadowTimer = window.setTimeout(() => {
         commentsShadowTimer = null;
-        if (videoActive && !videoNativePeek) {
+        if (
+          videoActive &&
+          !videoNativePeek &&
+          document.documentElement.dataset.buiVideoNative !== 'true'
+        ) {
           injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
         }
       }, 80);
       commentsShadowLateTimer = window.setTimeout(() => {
         commentsShadowLateTimer = null;
-        if (videoActive && !videoNativePeek) {
+        if (
+          videoActive &&
+          !videoNativePeek &&
+          document.documentElement.dataset.buiVideoNative !== 'true'
+        ) {
           injectCommentsShadowSubtree(commentsHost, document, COMMENTS_SHADOW_STYLE_ATTR);
         }
       }, 260);
@@ -242,7 +285,7 @@ export default defineContentScript({
       if (!videoActive || videoNativePeek) return;
       const now = Date.now();
       if (now - lastCommentsHoverAt < COMMENTS_HOVER_THROTTLE_MS) return;
-      const commentsHost = findCommentsHostInComposedPath(e);
+      const commentsHost = findNearestCommentShadowHostInComposedPath(e);
       if (!commentsHost) return;
       lastCommentsHoverAt = now;
       scheduleCommentsShadowPass(commentsHost, false);
@@ -270,23 +313,8 @@ export default defineContentScript({
         document.removeEventListener('pointerover', onCommentsPointerOver, true);
         observerConnected = false;
       }
-      if (commentsRafId !== null) {
-        window.cancelAnimationFrame(commentsRafId);
-        commentsRafId = null;
-      }
-      if (commentsShadowTimer !== null) {
-        window.clearTimeout(commentsShadowTimer);
-        commentsShadowTimer = null;
-      }
-      if (commentsShadowLateTimer !== null) {
-        window.clearTimeout(commentsShadowLateTimer);
-        commentsShadowLateTimer = null;
-      }
+      cancelPendingVideoWork();
       disconnectUpPanelObserver();
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-        rafId = null;
-      }
       if (fsRafId !== null) {
         window.cancelAnimationFrame(fsRafId);
         fsRafId = null;
@@ -302,6 +330,7 @@ export default defineContentScript({
 
       if (!active || peek) {
         clearAutoWideTimer();
+        cancelPendingVideoWork();
         disconnectUpPanelObserver();
       } else {
         scheduleTag();
@@ -348,6 +377,8 @@ export default defineContentScript({
         syncFullscreenNow();
       } else {
         videoActive = false;
+        videoNativePeek = false;
+        appliedAutoWideKey = '';
         clearAutoWideTimer();
         disconnectObserver();
         if (mounted) {

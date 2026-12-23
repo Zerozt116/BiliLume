@@ -106,7 +106,9 @@ export function tagSearchDomStructure(doc: Document = document): void {
     '.search-page-video .video-list, .search-all-list .video-list, .video-list.row, .video-list',
   );
   for (const grid of Array.from(grids)) {
-    grid.dataset.buiSearchGrid = 'true';
+    if (grid.dataset.buiSearchGrid !== 'true') {
+      grid.dataset.buiSearchGrid = 'true';
+    }
     for (const cell of Array.from(grid.children)) {
       if (!(cell instanceof HTMLElement)) continue;
       const hasExplicitAdMarker = Boolean(cell.querySelector(EXPLICIT_AD_MARKER_SELECTOR));
@@ -114,18 +116,27 @@ export function tagSearchDomStructure(doc: Document = document): void {
       const hasRealVideoLink = Boolean(cell.querySelector(REAL_VIDEO_LINK_SELECTOR));
       const isAd = hasExplicitAdMarker || (hasCommercialLink && !hasRealVideoLink);
       if (isAd) {
-        cell.dataset.buiSearchAd = 'true';
-      } else {
+        if (cell.dataset.buiSearchAd !== 'true') {
+          cell.dataset.buiSearchAd = 'true';
+        }
+      } else if (cell.hasAttribute('data-bui-search-ad')) {
         cell.removeAttribute('data-bui-search-ad');
       }
     }
   }
 
   // Also catch standalone commercial banner sections inside .search-all-list
+  const PROTECTED_RESULT_SECTION_SELECTOR =
+    '.video-list, .media-card, .b-user-info-card, .bili-live-card';
   const topSections = doc.querySelectorAll<HTMLElement>('.search-all-list > *');
   for (const section of Array.from(topSections)) {
-    if (section.querySelector('.video-list, .media-card, .b-user-info-card')) {
-      section.removeAttribute('data-bui-search-ad');
+    if (
+      section.matches(PROTECTED_RESULT_SECTION_SELECTOR) ||
+      section.querySelector(PROTECTED_RESULT_SECTION_SELECTOR) !== null
+    ) {
+      if (section.hasAttribute('data-bui-search-ad')) {
+        section.removeAttribute('data-bui-search-ad');
+      }
       continue;
     }
     const isAdSection = Boolean(
@@ -133,10 +144,26 @@ export function tagSearchDomStructure(doc: Document = document): void {
         section.querySelector(COMMERCIAL_LINK_SELECTOR),
     );
     if (isAdSection) {
-      section.dataset.buiSearchAd = 'true';
-    } else {
+      if (section.dataset.buiSearchAd !== 'true') {
+        section.dataset.buiSearchAd = 'true';
+      }
+    } else if (section.hasAttribute('data-bui-search-ad')) {
       section.removeAttribute('data-bui-search-ad');
     }
+  }
+}
+
+/**
+ * Removes injected search structural data attributes without touching native-peek flags or style element.
+ */
+export function clearSearchDomTags(doc: Document = document): void {
+  const tagged = doc.querySelectorAll<HTMLElement>(
+    '[data-bui-search-grid], [data-bui-search-ad], [data-bui-search-hidden-header]',
+  );
+  for (const el of Array.from(tagged)) {
+    el.removeAttribute('data-bui-search-grid');
+    el.removeAttribute('data-bui-search-ad');
+    el.removeAttribute('data-bui-search-hidden-header');
   }
 }
 
@@ -150,15 +177,7 @@ export function untagSearchDomStructure(doc: Document = document): void {
     doc.documentElement.removeAttribute('data-bui-native-peek');
   }
   doc.getElementById(SEARCH_STYLE_ELEMENT_ID)?.remove();
-
-  const tagged = doc.querySelectorAll<HTMLElement>(
-    '[data-bui-search-grid], [data-bui-search-ad], [data-bui-search-hidden-header]',
-  );
-  for (const el of Array.from(tagged)) {
-    el.removeAttribute('data-bui-search-grid');
-    el.removeAttribute('data-bui-search-ad');
-    el.removeAttribute('data-bui-search-hidden-header');
-  }
+  clearSearchDomTags(doc);
 }
 
 /**
@@ -324,8 +343,8 @@ ${S} .search-conditions .more-conditions,
 ${S} .search-layout .search-conditions .more-conditions,
 ${S} .search-header .search-conditions .more-conditions {
   background: transparent !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   border: none !important;
   box-shadow: none !important;
   padding: 3px 0 !important;
@@ -411,7 +430,7 @@ ${S} .video-list > * {
 }
 
 ${S} .bili-video-card__skeleton.hide,
-${S} .bili-video-card:has(.bili-video-card__wrap) .bili-video-card__skeleton {
+${S} .bili-video-card:has(.bili-video-card__wrap, .bili-video-card__image, .bili-video-card__cover, .bili-video-card__info) .bili-video-card__skeleton {
   display: none !important;
 }
 
@@ -445,7 +464,7 @@ ${S} .bili-video-card:hover {
 
 ${S} #i_cecream .bili-video-card .bili-video-card__wrap,
 ${S} .bili-video-card .bili-video-card__wrap,
-${S} .bili-video-card .__scale-wrap:not(.bili-video-card__image *):not(.bili-video-card__cover *) {
+${S} .bili-video-card .__scale-wrap:not(.bili-video-card__image):not(.bili-video-card__image *):not(.bili-video-card__image--wrap):not(.bili-video-card__image--wrap *):not(.bili-video-card__cover):not(.bili-video-card__cover *) {
   background: transparent !important;
   background-color: transparent !important;
   margin: 0 !important;
@@ -456,6 +475,7 @@ ${S} .bili-video-card .__scale-wrap:not(.bili-video-card__image *):not(.bili-vid
   right: auto !important;
   bottom: auto !important;
   width: 100% !important;
+  height: auto !important;
   display: flex !important;
   flex-direction: column !important;
   flex: 1 !important;
@@ -480,12 +500,18 @@ ${S} .bili-video-card .bili-video-card__info--right {
   flex: 1 !important;
 }
 
-${S} .bili-video-card__cover,
 ${S} .bili-video-card__image,
-${S} .bili-video-card__wrap .bili-video-card__image--wrap {
+${S} .bili-video-card__image--wrap,
+${S} .bili-video-card__cover:not(.bili-video-card__image *):not(.bili-video-card__image--wrap *) {
   border-radius: 11px !important;
   overflow: hidden !important;
   position: relative !important;
+  flex-shrink: 0 !important;
+}
+
+${S} .bili-video-card__cover {
+  border-radius: 11px !important;
+  overflow: hidden !important;
 }
 
 ${S} .bili-video-card__info--tit,
@@ -509,7 +535,8 @@ ${S} .bili-video-card__info--date {
 }
 
 ${S} .bili-video-card__info--bottom {
-  margin-top: 7px !important;
+  margin-top: auto !important;
+  padding-top: 7px !important;
 }
 
 /* Dark-mode safe OKLCH keyword highlighting */
@@ -553,8 +580,8 @@ ${S} .vui_empty {
 ${S} #i_cecream :is(.media-card, .b-user-info-card) .bili-video-card,
 ${S} .search-layout :is(.media-card, .b-user-info-card) .bili-video-card,
 ${S} :is(.media-card, .b-user-info-card) .bili-video-card {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Pagination Pills */

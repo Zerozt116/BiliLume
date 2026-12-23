@@ -47,7 +47,12 @@ const HOME_TABS: ReadonlyArray<DirectionAwareTabItem<HomeTabId>> = [
 
 function readCsrfCookie(): string {
   const match = document.cookie.match(/(?:^|;\s*)bili_jct=([^;]+)/);
-  return match?.[1] ? decodeURIComponent(match[1]) : '';
+  if (!match?.[1]) return '';
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
 
 async function sendProxy<T>(
@@ -81,7 +86,7 @@ export default function HomeApp({
 
   const [activeTab, setActiveTab] = useState<HomeTabId>('recommend');
   const [rawCards, setRawCards] = useState<HomeVideoCard[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => isHomeActive);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [requiresLogin, setRequiresLogin] = useState(false);
@@ -106,10 +111,13 @@ export default function HomeApp({
   const toastTimerRef = useRef<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const floatingRefreshBtnRef = useRef<HTMLButtonElement | null>(null);
+  const rawCardsLengthRef = useRef(0);
+  const watchLaterPendingRef = useRef<Set<string>>(new Set());
 
   isHomeActiveRef.current = isHomeActive;
   nativePeekRef.current = nativePeek;
   activeTabRef.current = activeTab;
+  rawCardsLengthRef.current = rawCards.length;
 
   const showFloatingRefresh = !nativePeek && scrolledPastThreshold;
 
@@ -142,70 +150,88 @@ export default function HomeApp({
     }
   }, []);
 
-  const fetchFeed = useCallback(async (mode: 'reset' | 'append', tabOverride?: HomeTabId) => {
-    if (!isHomeActiveRef.current) return;
-    const targetTab = tabOverride ?? activeTabRef.current;
+  const fetchFeed = useCallback(
+    async (mode: 'reset' | 'append', tabOverride?: HomeTabId) => {
+      if (!isHomeActiveRef.current) return;
+      const targetTab = tabOverride ?? activeTabRef.current;
 
-    if (mode === 'reset') {
-      loadingRef.current = true;
+      if (mode === 'reset') {
+        loadingRef.current = true;
+        loadingMoreRef.current = false;
+        setLoading(true);
+        setLoadingMore(false);
+        setErrorMessage('');
+        setRequiresLogin(false);
+      } else {
+        if (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current) return;
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+      }
+
+      const seq = ++feedRequestSeqRef.current;
+      const reqPage = mode === 'reset' ? 1 : currentPageRef.current + 1;
+      const reqOffset = mode === 'reset' ? '' : nextOffsetRef.current;
+
+      let res: { ok: true; data: HomeFeedPayload } | { ok: false; error: string };
+      try {
+        res = await sendProxy<HomeFeedPayload>({
+          type: 'bui:home-feed',
+          tab: targetTab,
+          page: reqPage,
+          offset: reqOffset,
+        });
+      } catch (err) {
+        res = { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+      if (seq !== feedRequestSeqRef.current) return;
+
+      loadingRef.current = false;
       loadingMoreRef.current = false;
-      currentPageRef.current = 1;
-      nextOffsetRef.current = '';
-      hasMoreRef.current = true;
-      setLoading(true);
+      setLoading(false);
       setLoadingMore(false);
-      setErrorMessage('');
-      setRequiresLogin(false);
-      setHasMore(true);
-    } else {
-      if (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current) return;
-      loadingMoreRef.current = true;
-      setLoadingMore(true);
-    }
 
-    const seq = ++feedRequestSeqRef.current;
-    const pageToFetch = mode === 'reset' ? 1 : currentPageRef.current + 1;
-    const res = await sendProxy<HomeFeedPayload>({
-      type: 'bui:home-feed',
-      tab: targetTab,
-      page: pageToFetch,
-      offset: mode === 'append' ? nextOffsetRef.current : '',
-    });
-    if (seq !== feedRequestSeqRef.current) return;
+      if (!res.ok) {
+        setErrorMessage(res.error);
+        if (rawCardsLengthRef.current > 0) {
+          showToast({ message: `加载失败：${res.error}` });
+        }
+        return;
+      }
 
-    loadingRef.current = false;
-    loadingMoreRef.current = false;
-    setLoading(false);
-    setLoadingMore(false);
+      const payload = res.data;
+      setRequiresLogin(Boolean(payload.requiresLogin));
+      hasMoreRef.current = payload.hasMore;
+      setHasMore(payload.hasMore);
+      nextOffsetRef.current =
+        payload.nextOffset !== undefined
+          ? payload.nextOffset
+          : mode === 'reset'
+            ? ''
+            : nextOffsetRef.current;
+      currentPageRef.current = reqPage;
 
-    if (!res.ok) {
-      setErrorMessage(res.error);
-      return;
-    }
-
-    const payload = res.data;
-    setRequiresLogin(Boolean(payload.requiresLogin));
-    hasMoreRef.current = payload.hasMore;
-    setHasMore(payload.hasMore);
-    if (payload.nextOffset !== undefined) nextOffsetRef.current = payload.nextOffset;
-    currentPageRef.current = pageToFetch;
-
-    if (mode === 'reset') {
-      setRawCards(payload.cards);
-    } else {
-      setRawCards((prev) => {
-        const seen = new Set(prev.map((c) => c.id));
-        const fresh = payload.cards.filter((c) => !seen.has(c.id));
-        return [...prev, ...fresh];
-      });
-    }
-  }, []);
+      if (mode === 'reset') {
+        rawCardsLengthRef.current = payload.cards.length;
+        setRawCards(payload.cards);
+      } else {
+        setRawCards((prev) => {
+          const seen = new Set(prev.map((c) => c.id));
+          const fresh = payload.cards.filter((c) => !seen.has(c.id));
+          const next = [...prev, ...fresh];
+          rawCardsLengthRef.current = next.length;
+          return next;
+        });
+      }
+    },
+    [showToast],
+  );
 
   const selectTab = useCallback(
     (tab: HomeTabId) => {
       if (activeTabRef.current === tab && rawCards.length > 0) return;
       feedRequestSeqRef.current += 1;
       activeTabRef.current = tab;
+      rawCardsLengthRef.current = 0;
       setActiveTab(tab);
       setRawCards([]);
       void fetchFeed('reset', tab);
@@ -236,32 +262,38 @@ export default function HomeApp({
   const handleToggleWatchLater = useCallback(
     async (card: HomeVideoCard) => {
       if (!card.bvid) return;
+      if (watchLaterPendingRef.current.has(card.bvid)) return;
       const csrf = readCsrfCookie();
       if (!csrf) {
         showToast({ message: '请先登录 Bilibili 后再使用稍后再看' });
         return;
       }
-      const currentlyAdded = watchLaterAdded.has(card.bvid);
-      const res = await sendProxy<{ added: boolean }>({
-        type: 'bui:watchlater-toggle',
-        bvid: card.bvid,
-        add: !currentlyAdded,
-        csrf,
-      });
-      if (!res.ok) {
-        showToast({ message: `操作失败：${res.error}` });
-        return;
-      }
-      setWatchLaterAdded((prev) => {
-        const next = new Set(prev);
-        if (res.data.added) {
-          next.add(card.bvid);
-        } else {
-          next.delete(card.bvid);
+      watchLaterPendingRef.current.add(card.bvid);
+      try {
+        const currentlyAdded = watchLaterAdded.has(card.bvid);
+        const res = await sendProxy<{ added: boolean }>({
+          type: 'bui:watchlater-toggle',
+          bvid: card.bvid,
+          add: !currentlyAdded,
+          csrf,
+        });
+        if (!res.ok) {
+          showToast({ message: `操作失败：${res.error}` });
+          return;
         }
-        return next;
-      });
-      showToast({ message: res.data.added ? '已加入稍后再看' : '已移出稍后再看' });
+        setWatchLaterAdded((prev) => {
+          const next = new Set(prev);
+          if (res.data.added) {
+            next.add(card.bvid);
+          } else {
+            next.delete(card.bvid);
+          }
+          return next;
+        });
+        showToast({ message: res.data.added ? '已加入稍后再看' : '已移出稍后再看' });
+      } finally {
+        watchLaterPendingRef.current.delete(card.bvid);
+      }
     },
     [showToast, watchLaterAdded],
   );

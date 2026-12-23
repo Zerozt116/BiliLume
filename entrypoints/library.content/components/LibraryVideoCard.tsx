@@ -96,6 +96,7 @@ export default function LibraryVideoCard({
     teardownVideoElement(videoRef.current);
     setIsLoadingPreview(false);
     setVideoPlaying(false);
+    setIsMuted(true);
     setCurrentTimeSec(0);
     setLiveProgressPct(0);
     setCurrentSrcIndex(0);
@@ -111,12 +112,18 @@ export default function LibraryVideoCard({
     const data = await fetchPreviewStream(card.bvid, card.cid);
     if (session !== hoverSessionIdRef.current) return;
 
-    if (!data || !data.url) {
+    if (!data) {
       setIsLoadingPreview(false);
       return;
     }
 
-    setPreviewUrls([data.url, ...data.backupUrls]);
+    const urls = [data.url, ...(data.backupUrls ?? [])].filter(Boolean);
+    if (urls.length === 0) {
+      setIsLoadingPreview(false);
+      return;
+    }
+
+    setPreviewUrls(urls);
     setCurrentSrcIndex(0);
   }, [canPreview, card.bvid, card.cid, card.id, onPreviewStart]);
 

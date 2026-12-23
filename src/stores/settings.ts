@@ -1,8 +1,18 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { resolveBiliPage } from '../adapters/registry';
+import {
+  promoteEarlyStylesToHead,
+  syncEarlyPageStyles,
+} from '../theme/early-page-styles';
 import {
   applyLiveSettingsToDocument,
   clearDocumentTheme,
+  EARLY_STATE_COOKIE_NAME,
   EARLY_STATE_STORAGE_KEY,
+  EARLY_STATE_TS_STORAGE_KEY,
+  readBestEarlySettings,
+  serializeEarlyState,
+  writeEarlyStatePersistence,
 } from '../theme/early-state';
 import { DEFAULT_SETTINGS, mergeSettings, type BiliUiSettings } from './settings-schema';
 
@@ -33,6 +43,33 @@ let livePersistTimer: ReturnType<typeof setTimeout> | null = null;
 let lastEarlyInputsKey = '';
 let lastEarlyActive = false;
 let lastPersistedSnapshot = '';
+let earlySeedChecked = false;
+
+function getSystemPrefersDark(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
+}
+
+function seedFromEarlyStateOnce(): void {
+  if (earlySeedChecked || isInitialized || settingsMutationSeq > 0) return;
+  earlySeedChecked = true;
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const best = readBestEarlySettings(document, window, getSystemPrefersDark());
+  if (best) {
+    currentSettings = best.settings;
+    lastSettingsJson = JSON.stringify(best.settings);
+  }
+}
+
+function persistEarlyBridge(settings: BiliUiSettings): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const snapshot = serializeEarlyState(settings, getSystemPrefersDark());
+  lastPersistedSnapshot = snapshot;
+  writeEarlyStatePersistence(document, window, settings, snapshot);
+}
 
 function notifyListeners(): void {
   for (const listener of Array.from(listeners)) {
@@ -231,6 +268,7 @@ export async function saveSettings(next: BiliUiSettings): Promise<void> {
   settingsMutationSeq++;
   const sanitized = mergeSettings(next);
   setCurrentSettings(sanitized);
+  persistEarlyBridge(sanitized);
   const storageLocal = getStorageLocal();
   if (!storageLocal) return;
   pendingSettingsWrites++;
@@ -253,6 +291,7 @@ export async function updateSettings(
   mutator(draft);
   const sanitized = mergeSettings(draft);
   setCurrentSettings(sanitized);
+  persistEarlyBridge(sanitized);
   const storageLocal = getStorageLocal();
   if (!storageLocal) return sanitized;
   pendingSettingsWrites++;
@@ -303,9 +342,10 @@ export function updateSettingsLive(
 export async function flushLiveSettings(): Promise<void> {
   if (livePersistTimer === null) return;
   cancelLivePersistTimer();
+  const latest = clonePlainSettings(currentSettings);
+  persistEarlyBridge(latest);
   const storageLocal = getStorageLocal();
   if (!storageLocal) return;
-  const latest = clonePlainSettings(currentSettings);
   pendingSettingsWrites++;
   try {
     await storageLocal.set({ [SETTINGS_STORAGE_KEY]: latest });
@@ -348,6 +388,7 @@ export async function clearLocalWallpaper(): Promise<void> {
  * React 19 hook backed by useSyncExternalStore for all .tsx components.
  */
 export function useSettings(options?: SettingsStoreOptions) {
+  seedFromEarlyStateOnce();
   const includeWallpaper = Boolean(options?.includeWallpaper);
 
   useEffect(() => {
@@ -391,6 +432,7 @@ export function useSettings(options?: SettingsStoreOptions) {
  * Imperative store accessor for non-React content-script entrypoints & unit tests.
  */
 export function useSettingsStore(options?: SettingsStoreOptions) {
+  seedFromEarlyStateOnce();
   const includeWallpaper = Boolean(options?.includeWallpaper);
   if (includeWallpaper) {
     wallpaperWanted = true;
@@ -448,6 +490,22 @@ export function __resetSettingsStoreForTests(): void {
   lastEarlyInputsKey = '';
   lastEarlyActive = false;
   lastPersistedSnapshot = '';
+  earlySeedChecked = false;
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(EARLY_STATE_STORAGE_KEY);
+      window.localStorage.removeItem(EARLY_STATE_TS_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof document !== 'undefined') {
+      document.cookie = `${EARLY_STATE_COOKIE_NAME}=; path=/; max-age=0`;
+    }
+  } catch {
+    // ignore
+  }
   notifyListeners();
 }
 
@@ -485,13 +543,15 @@ export function syncDocumentTheme(
 
     if (applied.snapshot !== lastPersistedSnapshot) {
       lastPersistedSnapshot = applied.snapshot;
-      try {
-        window.localStorage.setItem(EARLY_STATE_STORAGE_KEY, applied.snapshot);
-      } catch {
-        // Ignore storage quota or sandbox restrictions on third-party frames
+      if (typeof window !== 'undefined') {
+        writeEarlyStatePersistence(doc, window, settings, applied.snapshot);
       }
     }
   }
+
+  const pageId = resolveBiliPage(urlStr);
+  syncEarlyPageStyles(doc, pageId, active);
+  promoteEarlyStylesToHead(doc);
 
   if (!active) {
     clearDocumentTheme(doc);

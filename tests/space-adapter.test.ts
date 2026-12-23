@@ -1,7 +1,11 @@
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import SpaceOverlay from '../entrypoints/space.content/SpaceOverlay';
 import {
   applySpaceCardInjectedDate,
   buildSpaceStyleCss,
+  clearSpaceDomTags,
   createSpaceMasterpieceDateHydrator,
   extractBvidFromUrl,
   extractExistingCardDateText,
@@ -16,7 +20,9 @@ import {
 } from '../src/adapters/space/space-adapter';
 
 afterEach(() => {
+  cleanup();
   untagSpaceDomStructure(document);
+  document.documentElement.removeAttribute('data-bui-native-peek');
   document.body.innerHTML = '';
   document.head.innerHTML = '';
 });
@@ -138,6 +144,8 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     expect(css).toContain('[data-bui-space-banner="true"] > :is(img, picture, video, canvas)');
     expect(css).toContain('.bili-video-card__wrap');
     expect(css).toContain('.bili-video-card__image--wrap');
+    expect(css).toContain('.__scale-wrap:not(.bili-video-card__image):not(.bili-video-card__image *)');
+    expect(css).toContain('.bili-video-card__cover:not(.bili-video-card__image *):not(.bili-video-card__image--wrap *)');
     expect(css).toContain('height: auto !important');
     expect(css).toContain('.bui-space-card-date');
     expect(css).not.toContain('max-height: 112px !important;\n  overflow: hidden !important;');
@@ -662,5 +670,214 @@ describe('extractBvidFromUrl & buildSpaceStyleCss', () => {
     tagSpaceDomStructure(document);
     expect(document.getElementById('view-btn')?.dataset.buiSpaceBtn).toBe('secondary');
     expect(document.getElementById('skin-btn')?.dataset.buiSpaceBtn).toBe('secondary');
+  });
+
+  it('clearSpaceDomTags clears structural tags and injected dates while preserving native-peek flags and style element', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo"><div class="bili-avatar"></div></div>
+        <div class="nav-bar"></div>
+        <main class="space-main">
+          <div class="video-list">
+            <div class="bili-video-card" id="c1"><a href="//www.bilibili.com/video/BV1CLR001">V1</a></div>
+            <div class="bili-video-card" id="c2"><a href="//www.bilibili.com/video/BV1CLR002">V2</a></div>
+          </div>
+        </main>
+      </div>
+    `;
+    const style = document.createElement('style');
+    style.id = SPACE_STYLE_ELEMENT_ID;
+    document.head.appendChild(style);
+    document.documentElement.dataset.buiSpaceNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+
+    tagSpaceDomStructure(document);
+    applySpaceCardInjectedDate(document.getElementById('c1')!, 'BV1CLR001', '2025-01-02');
+
+    clearSpaceDomTags(document);
+
+    expect(document.querySelector('[data-bui-space-hero]')).toBeNull();
+    expect(document.querySelector('[data-bui-space-navbar]')).toBeNull();
+    expect(document.querySelector('[data-bui-space-grid]')).toBeNull();
+    expect(document.querySelector(`[${SPACE_INJECTED_DATE_ATTR}]`)).toBeNull();
+    expect(document.documentElement.dataset.buiSpaceNative).toBe('true');
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+    expect(document.getElementById(SPACE_STYLE_ELEMENT_ID)).not.toBeNull();
+  });
+
+  it('untagSpaceDomStructure removes data-bui-native-peek only when owned by data-bui-space-native', () => {
+    // 1. Owned by Space -> removes both flags
+    document.documentElement.dataset.buiSpaceNative = 'true';
+    document.documentElement.dataset.buiNativePeek = 'true';
+    untagSpaceDomStructure(document);
+    expect(document.documentElement.hasAttribute('data-bui-space-native')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
+
+    // 2. Owned by another adapter -> preserves data-bui-native-peek
+    document.documentElement.dataset.buiNativePeek = 'true';
+    untagSpaceDomStructure(document);
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+  });
+
+  it('skips grid tagging for single horizontal masterpiece card while tagging multi-card masterpiece grids', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <main class="space-main">
+          <section class="masterpiece-section">
+            <div class="video-list" id="single-masterpiece-grid">
+              <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1SOLO001">Solo</a></div>
+            </div>
+          </section>
+          <section class="representative-section">
+            <div class="video-list" id="multi-masterpiece-grid">
+              <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1MUL001">M1</a></div>
+              <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1MUL002">M2</a></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    `;
+
+    tagSpaceDomStructure(document);
+
+    expect(
+      document.getElementById('single-masterpiece-grid')?.getAttribute('data-bui-space-grid'),
+    ).toBeNull();
+    expect(
+      document.getElementById('multi-masterpiece-grid')?.getAttribute('data-bui-space-grid'),
+    ).toBe('true');
+  });
+
+  it('guards createSpaceMasterpieceDateHydrator with isActive deactivation and maxCacheEntries LRU eviction', async () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <main class="space-main">
+          <section class="masterpiece-section">
+            <div class="bili-video-card" id="lru-card">
+              <div class="bili-video-card__details">
+                <a id="lru-link" href="//www.bilibili.com/video/BV1LRU0001">V1</a>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    `;
+
+    let active = false;
+    let resolveDeferred!: (v: number | null) => void;
+    const fetchPubdate = vi.fn((bvid: string) => {
+      if (bvid === 'BV1INACT01') {
+        return new Promise<number | null>((resolve) => {
+          resolveDeferred = resolve;
+        });
+      }
+      return Promise.resolve(1_740_000_000);
+    });
+
+    const hydrator = createSpaceMasterpieceDateHydrator({
+      fetchPubdate,
+      isActive: () => active,
+      now: () => 1_760_000_000_000,
+      maxCacheEntries: 2,
+    });
+
+    const link = document.getElementById('lru-link') as HTMLAnchorElement;
+    const card = document.getElementById('lru-card')!;
+
+    // 1. Inactive before sync -> does not fetch
+    hydrator.sync(document);
+    expect(fetchPubdate).not.toHaveBeenCalled();
+
+    // 2. Deactivated while fetch is in-flight -> does not inject date on resolve
+    active = true;
+    link.setAttribute('href', '//www.bilibili.com/video/BV1INACT01');
+    hydrator.sync(document);
+    active = false;
+    resolveDeferred(1_740_000_000);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(card.querySelector(`[${SPACE_INJECTED_DATE_ATTR}="true"]`)).toBeNull();
+
+    // 3. LRU eviction with maxCacheEntries = 2:
+    // Fill [BV1LRU0001, BV1LRU0002], touch BV1LRU0001 (so BV1LRU0002 is oldest), insert BV1LRU0003 -> evicts BV1LRU0002
+    active = true;
+    link.setAttribute('href', '//www.bilibili.com/video/BV1LRU0001');
+    hydrator.sync(document);
+    await new Promise((r) => setTimeout(r, 0));
+
+    link.setAttribute('href', '//www.bilibili.com/video/BV1LRU0002');
+    hydrator.sync(document);
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Touch BV1LRU0001 -> hits cache, promotes to MRU
+    link.setAttribute('href', '//www.bilibili.com/video/BV1LRU0001');
+    hydrator.sync(document);
+    expect(fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1LRU0001').length).toBe(1);
+
+    // Insert BV1LRU0003 -> evicts BV1LRU0002
+    link.setAttribute('href', '//www.bilibili.com/video/BV1LRU0003');
+    hydrator.sync(document);
+    await new Promise((r) => setTimeout(r, 0));
+
+    // BV1LRU0001 still cached (no new fetch)
+    link.setAttribute('href', '//www.bilibili.com/video/BV1LRU0001');
+    hydrator.sync(document);
+    expect(fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1LRU0001').length).toBe(1);
+
+    // BV1LRU0002 was evicted -> triggers a second fetch
+    link.setAttribute('href', '//www.bilibili.com/video/BV1LRU0002');
+    hydrator.sync(document);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetchPubdate.mock.calls.filter((c) => c[0] === 'BV1LRU0002').length).toBe(2);
+  });
+});
+
+describe('SpaceOverlay Native Peek', () => {
+  it('synchronously toggles Native Peek, removes/restores style and tags, and notifies onActiveChange', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="upinfo"><div class="bili-avatar"></div></div>
+        <div class="nav-bar"></div>
+        <main class="space-main">
+          <div class="video-list">
+            <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1OVL001">V1</a></div>
+            <div class="bili-video-card"><a href="//www.bilibili.com/video/BV1OVL002">V2</a></div>
+          </div>
+        </main>
+      </div>
+    `;
+
+    const onActiveChange = vi.fn();
+    const updateShadowTokens = vi.fn();
+    const { getByRole } = render(
+      React.createElement(SpaceOverlay, {
+        currentUrl: 'https://space.bilibili.com/12345',
+        systemPrefersDark: false,
+        updateShadowTokens,
+        onActiveChange,
+      }),
+    );
+
+    expect(document.getElementById(SPACE_STYLE_ELEMENT_ID)).not.toBeNull();
+    expect(document.querySelector('.upinfo')?.getAttribute('data-bui-space-hero')).toBe('true');
+
+    onActiveChange.mockClear();
+    const btn = getByRole('button');
+    fireEvent.click(btn);
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, true, expect.any(Boolean));
+    expect(document.documentElement.dataset.buiSpaceNative).toBe('true');
+    expect(document.documentElement.dataset.buiNativePeek).toBe('true');
+    expect(document.getElementById(SPACE_STYLE_ELEMENT_ID)).toBeNull();
+    expect(document.querySelector('[data-bui-space-hero]')).toBeNull();
+    expect(document.querySelector('[data-bui-space-grid]')).toBeNull();
+
+    onActiveChange.mockClear();
+    fireEvent.click(btn);
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, false, expect.any(Boolean));
+    expect(document.documentElement.hasAttribute('data-bui-space-native')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-bui-native-peek')).toBe(false);
+    expect(document.getElementById(SPACE_STYLE_ELEMENT_ID)).not.toBeNull();
+    expect(document.querySelector('.upinfo')?.getAttribute('data-bui-space-hero')).toBe('true');
   });
 });

@@ -278,3 +278,34 @@ export function findCommentsHostInComposedPath(event: Event): Element | null {
   }
   return null;
 }
+
+/**
+ * Returns the innermost open-shadow comment host in a composed event path
+ * (falling back to the enclosing <bili-comments> host), or null if outside comments.
+ */
+export function findNearestCommentShadowHostInComposedPath(event: Event): Element | null {
+  if (typeof event.composedPath !== 'function') return null;
+  const path = event.composedPath();
+  let commentsHost: Element | null = null;
+  for (const target of path) {
+    if (target instanceof Element && target.tagName.toLowerCase() === 'bili-comments') {
+      commentsHost = target;
+      break;
+    }
+  }
+  if (!commentsHost) return null;
+
+  for (const target of path) {
+    if (target === commentsHost) {
+      return commentsHost;
+    }
+    if (
+      target instanceof Element &&
+      target.shadowRoot &&
+      selectShadowCssForHost(target.tagName) !== null
+    ) {
+      return target;
+    }
+  }
+  return commentsHost;
+}

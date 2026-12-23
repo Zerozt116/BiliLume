@@ -105,7 +105,7 @@ export default function LibraryApp({
   const [folders, setFolders] = useState<FavoriteFolder[]>([]);
   const [activeFolderId, setActiveFolderId] = useState<number>(0);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => isLibraryActive);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [requiresLogin, setRequiresLogin] = useState(false);
@@ -113,6 +113,7 @@ export default function LibraryApp({
   const [activePreviewId, setActivePreviewId] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
+  const isMountedRef = useRef(true);
   const libRequestSeqRef = useRef(0);
   const historyCursorRef = useRef<HistoryCursor | undefined>(undefined);
   const currentPageRef = useRef(1);
@@ -122,7 +123,9 @@ export default function LibraryApp({
   const activeTabRef = useRef<LibraryTabId>(activeTab);
   const activeFolderIdRef = useRef<number>(activeFolderId);
   const foldersRef = useRef<FavoriteFolder[]>(folders);
+  const cardsRef = useRef<LibraryCard[]>(cards);
   const keywordRef = useRef(keyword);
+  const committedKeywordRef = useRef('');
   const isLibraryActiveRef = useRef(isLibraryActive);
   const nativePeekRef = useRef(nativePeek);
   const toastTimerRef = useRef<number | null>(null);
@@ -132,6 +135,7 @@ export default function LibraryApp({
   activeTabRef.current = activeTab;
   activeFolderIdRef.current = activeFolderId;
   foldersRef.current = folders;
+  cardsRef.current = cards;
   keywordRef.current = keyword;
   isLibraryActiveRef.current = isLibraryActive;
   nativePeekRef.current = nativePeek;
@@ -170,73 +174,89 @@ export default function LibraryApp({
   }, []);
 
   const showToast = useCallback((msg: string) => {
+    if (!isMountedRef.current) return;
     setToastMsg(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
-      setToastMsg('');
+      if (isMountedRef.current) {
+        setToastMsg('');
+      }
     }, 3200);
   }, []);
 
-  const loadHistory = useCallback(async (mode: 'reset' | 'append', kwOverride?: string) => {
-    if (mode === 'reset') {
-      loadingRef.current = true;
-      loadingMoreRef.current = false;
-      historyCursorRef.current = undefined;
-      currentPageRef.current = 1;
-      hasMoreRef.current = true;
-      setLoading(true);
-      setLoadingMore(false);
-      setErrorMessage('');
-      setRequiresLogin(false);
-      setHasMore(true);
-    } else {
-      if (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current) return;
-      loadingMoreRef.current = true;
-      setLoadingMore(true);
-    }
+  const loadHistory = useCallback(
+    async (mode: 'reset' | 'append', kwOverride?: string) => {
+      if (mode === 'reset') {
+        loadingRef.current = true;
+        loadingMoreRef.current = false;
+        historyCursorRef.current = undefined;
+        currentPageRef.current = 1;
+        hasMoreRef.current = true;
+        setLoading(true);
+        setLoadingMore(false);
+        setErrorMessage('');
+        setRequiresLogin(false);
+        setHasMore(true);
+      } else {
+        if (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current) return;
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+      }
 
-    const seq = ++libRequestSeqRef.current;
-    const kw = (kwOverride ?? keywordRef.current).trim();
-    const pageToFetch = mode === 'reset' ? 1 : currentPageRef.current + 1;
-    const res = await sendProxy<LibraryHistoryPayload>({
-      type: 'bui:library-history',
-      cursor: mode === 'reset' ? undefined : historyCursorRef.current,
-      keyword: kw || undefined,
-      page: kw ? pageToFetch : undefined,
-    });
-    if (seq !== libRequestSeqRef.current) return;
-
-    loadingRef.current = false;
-    loadingMoreRef.current = false;
-    setLoading(false);
-    setLoadingMore(false);
-
-    if (!res.ok) {
-      setErrorMessage(res.error);
-      return;
-    }
-    if (res.data.requiresLogin) {
-      setRequiresLogin(true);
-      setCards([]);
-      hasMoreRef.current = false;
-      setHasMore(false);
-      return;
-    }
-
-    currentPageRef.current = pageToFetch;
-    historyCursorRef.current = res.data.nextCursor;
-    hasMoreRef.current = res.data.hasMore;
-    setHasMore(res.data.hasMore);
-
-    if (mode === 'reset') {
-      setCards(res.data.cards);
-    } else {
-      setCards((prev) => {
-        const seen = new Set(prev.map((c) => c.id));
-        return [...prev, ...res.data.cards.filter((c) => !seen.has(c.id))];
+      const seq = ++libRequestSeqRef.current;
+      const kw =
+        mode === 'reset'
+          ? (kwOverride ?? keywordRef.current).trim()
+          : committedKeywordRef.current;
+      if (mode === 'reset') {
+        committedKeywordRef.current = kw;
+      }
+      const pageToFetch = mode === 'reset' ? 1 : currentPageRef.current + 1;
+      const res = await sendProxy<LibraryHistoryPayload>({
+        type: 'bui:library-history',
+        cursor: mode === 'reset' ? undefined : historyCursorRef.current,
+        keyword: kw || undefined,
+        page: kw ? pageToFetch : undefined,
       });
-    }
-  }, []);
+      if (seq !== libRequestSeqRef.current || !isMountedRef.current) return;
+
+      loadingRef.current = false;
+      loadingMoreRef.current = false;
+      setLoading(false);
+      setLoadingMore(false);
+
+      if (!res.ok) {
+        if (mode === 'append' && cardsRef.current.length > 0) {
+          showToast(`加载更多失败：${res.error}`);
+        } else {
+          setErrorMessage(res.error);
+        }
+        return;
+      }
+      if (res.data.requiresLogin) {
+        setRequiresLogin(true);
+        setCards([]);
+        hasMoreRef.current = false;
+        setHasMore(false);
+        return;
+      }
+
+      currentPageRef.current = pageToFetch;
+      historyCursorRef.current = res.data.nextCursor;
+      hasMoreRef.current = res.data.hasMore;
+      setHasMore(res.data.hasMore);
+
+      if (mode === 'reset') {
+        setCards(res.data.cards);
+      } else {
+        setCards((prev) => {
+          const seen = new Set(prev.map((c) => c.id));
+          return [...prev, ...res.data.cards.filter((c) => !seen.has(c.id))];
+        });
+      }
+    },
+    [showToast],
+  );
 
   const loadFavoriteItems = useCallback(
     async (mode: 'reset' | 'append', folderIdOverride?: number, kwOverride?: string) => {
@@ -259,14 +279,21 @@ export default function LibraryApp({
       }
 
       const seq = ++libRequestSeqRef.current;
+      const kw =
+        mode === 'reset'
+          ? (kwOverride ?? keywordRef.current).trim()
+          : committedKeywordRef.current;
+      if (mode === 'reset') {
+        committedKeywordRef.current = kw;
+      }
       const pageToFetch = mode === 'reset' ? 1 : currentPageRef.current + 1;
       const res = await sendProxy<LibraryFavItemsPayload>({
         type: 'bui:library-fav-items',
         mediaId: folderId,
         page: pageToFetch,
-        keyword: (kwOverride ?? keywordRef.current).trim() || undefined,
+        keyword: kw || undefined,
       });
-      if (seq !== libRequestSeqRef.current) return;
+      if (seq !== libRequestSeqRef.current || !isMountedRef.current) return;
 
       loadingRef.current = false;
       loadingMoreRef.current = false;
@@ -274,7 +301,11 @@ export default function LibraryApp({
       setLoadingMore(false);
 
       if (!res.ok) {
-        setErrorMessage(res.error);
+        if (mode === 'append' && cardsRef.current.length > 0) {
+          showToast(`加载更多失败：${res.error}`);
+        } else {
+          setErrorMessage(res.error);
+        }
         return;
       }
       if (res.data.requiresLogin) {
@@ -298,7 +329,7 @@ export default function LibraryApp({
         });
       }
     },
-    [],
+    [showToast],
   );
 
   const loadFavoritesInit = useCallback(async () => {
@@ -314,7 +345,7 @@ export default function LibraryApp({
       type: 'bui:library-fav-folders',
       authUid: readBiliMid(),
     });
-    if (seq !== libRequestSeqRef.current) return;
+    if (seq !== libRequestSeqRef.current || !isMountedRef.current) return;
 
     if (!folderRes.ok) {
       loadingRef.current = false;
@@ -365,7 +396,7 @@ export default function LibraryApp({
 
     const seq = ++libRequestSeqRef.current;
     const res = await sendProxy<LibraryWatchLaterPayload>({ type: 'bui:library-watchlater' });
-    if (seq !== libRequestSeqRef.current) return;
+    if (seq !== libRequestSeqRef.current || !isMountedRef.current) return;
     loadingRef.current = false;
     setLoading(false);
 
@@ -407,7 +438,8 @@ export default function LibraryApp({
       !isLibraryActiveRef.current ||
       nativePeekRef.current ||
       !hasMoreRef.current ||
-      loadingMoreRef.current
+      loadingMoreRef.current ||
+      searchDebounceRef.current !== null
     ) {
       return;
     }
@@ -425,6 +457,7 @@ export default function LibraryApp({
       libRequestSeqRef.current += 1;
       activeTabRef.current = tab;
       keywordRef.current = '';
+      committedKeywordRef.current = '';
       setActiveTab(tab);
       setKeyword('');
       setCards([]);
@@ -463,6 +496,7 @@ export default function LibraryApp({
     if (activeTabRef.current === 'watchlater') return;
     clearSearchDebounce();
     searchDebounceRef.current = window.setTimeout(() => {
+      searchDebounceRef.current = null;
       void refreshActiveTab(undefined, value);
     }, 360);
   };
@@ -484,17 +518,20 @@ export default function LibraryApp({
         return;
       }
 
+      const targetTab = activeTabRef.current;
+      const targetFolderId = activeFolderIdRef.current;
+
       let res: { ok: true; data: unknown } | { ok: false; error: string };
-      if (activeTabRef.current === 'history') {
+      if (targetTab === 'history') {
         res = await sendProxy<{ deleted: boolean }>({
           type: 'bui:library-history-delete',
           kid: `${card.business}_${card.oid}`,
           csrf,
         });
-      } else if (activeTabRef.current === 'favorites') {
+      } else if (targetTab === 'favorites') {
         res = await sendProxy<{ deleted: boolean }>({
           type: 'bui:library-fav-remove',
-          mediaId: activeFolderIdRef.current,
+          mediaId: targetFolderId,
           resourceId: card.oid,
           resourceType: card.resourceType,
           csrf,
@@ -508,16 +545,23 @@ export default function LibraryApp({
         });
       }
 
+      if (!isMountedRef.current) return;
+
       if (!res.ok) {
         showToast(`移除失败：${res.error}`);
         return;
       }
 
-      setCards((prev) => prev.filter((c) => c.id !== card.id));
-      if (activeTabRef.current === 'favorites') {
+      if (
+        activeTabRef.current === targetTab &&
+        (targetTab !== 'favorites' || activeFolderIdRef.current === targetFolderId)
+      ) {
+        setCards((prev) => prev.filter((c) => c.id !== card.id));
+      }
+      if (targetTab === 'favorites') {
         setFolders((prev) =>
           prev.map((f) =>
-            f.id === activeFolderIdRef.current
+            f.id === targetFolderId
               ? { ...f, mediaCount: Math.max(0, f.mediaCount - 1) }
               : f,
           ),
@@ -551,13 +595,18 @@ export default function LibraryApp({
     if (!isLibraryActive) return;
     const nextTab = resolveInitialLibraryTab(currentUrl);
     if (nextTab !== activeTabRef.current) {
+      clearSearchDebounce();
+      libRequestSeqRef.current += 1;
       activeTabRef.current = nextTab;
       keywordRef.current = '';
+      committedKeywordRef.current = '';
       setActiveTab(nextTab);
       setKeyword('');
+      setCards([]);
+      setErrorMessage('');
       void refreshActiveTab(nextTab, '');
     }
-  }, [currentUrl, isLibraryActive, refreshActiveTab]);
+  }, [clearSearchDebounce, currentUrl, isLibraryActive, refreshActiveTab]);
 
   useEffect(() => {
     ensureLibraryHostHideStyle(isLibraryActive);
@@ -597,6 +646,7 @@ export default function LibraryApp({
   }, [isLibraryActive, loadMoreActiveTab, nativePeek, visibleCards.length]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const handleVisibilityChange = () => {
       if (document.hidden) setActivePreviewId('');
     };
@@ -606,6 +656,7 @@ export default function LibraryApp({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
     return () => {
+      isMountedRef.current = false;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -658,8 +709,11 @@ export default function LibraryApp({
                   }
                   onChange={(e) => onKeywordChange(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === 'Enter') {
                       e.preventDefault();
+                      clearSearchDebounce();
+                      if (activeTabRef.current === 'watchlater') return;
                       void refreshActiveTab();
                     }
                   }}

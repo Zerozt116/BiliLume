@@ -601,7 +601,8 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
                   url: normalizeHttpsUrl(first.url),
                   backupUrls: (first.backup_url ?? [])
                     .filter((u): u is string => typeof u === 'string' && u.length > 0)
-                    .map(normalizeHttpsUrl),
+                    .map(normalizeHttpsUrl)
+                    .filter(Boolean),
                 },
               };
             }
@@ -652,7 +653,8 @@ export function createBgProxyHandler(options: BgProxyOptions = {}) {
               url: normalizeHttpsUrl(chosenUrl),
               backupUrls: backups
                 .filter((u): u is string => typeof u === 'string' && u.length > 0)
-                .map(normalizeHttpsUrl),
+                .map(normalizeHttpsUrl)
+                .filter(Boolean),
             },
           };
         });

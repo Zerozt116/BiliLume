@@ -19,7 +19,7 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
   async main(ctx) {
     const store = useSettingsStore();
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -115,7 +115,8 @@ export default defineContentScript({
         return;
       }
 
-      const urls = [data.url, ...data.backupUrls];
+      const urls = [data.url, ...data.backupUrls].filter(Boolean);
+      if (urls.length === 0) return;
       let urlIdx = 0;
 
       const video = document.createElement('video');
@@ -143,6 +144,7 @@ export default defineContentScript({
         }
       });
       video.addEventListener('error', () => {
+        if (session !== previewSessionId || activeVideoEl !== video) return;
         if (urlIdx + 1 < urls.length) {
           urlIdx += 1;
           video.src = urls[urlIdx] ?? '';
@@ -164,6 +166,7 @@ export default defineContentScript({
       activeBarEl = bar;
 
       void video.play().catch(() => {
+        if (session !== previewSessionId || activeVideoEl !== video) return;
         stopSpacePreview();
       });
     }
@@ -198,7 +201,10 @@ export default defineContentScript({
     }
 
     const masterpieceDateHydrator = createSpaceMasterpieceDateHydrator({
-      isActive: () => spaceActive && !spaceNativePeek,
+      isActive: () =>
+        spaceActive &&
+        !spaceNativePeek &&
+        document.documentElement.dataset.buiSpaceNative !== 'true',
       async fetchPubdate(bvid) {
         const req: BgProxyRequest = { type: 'bui:video-pubdate', bvid };
         const res = (await browser.runtime.sendMessage(req)) as BgProxyResponse | undefined;
@@ -213,19 +219,62 @@ export default defineContentScript({
       masterpieceDateHydrator.sync(document);
     }
 
+    const TAG_THROTTLE_MS = 140;
     let rafId: number | null = null;
-    const scheduleTag = () => {
-      if (!spaceActive || spaceNativePeek || rafId !== null) return;
+    let tagThrottleTimer: number | null = null;
+    let lastTagAt = 0;
+
+    const runTagPass = () => {
+      if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         if (hoveredCard && !hoveredCard.isConnected) {
           stopSpacePreview();
         }
-        if (spaceActive && !spaceNativePeek) {
+        if (
+          spaceActive &&
+          !spaceNativePeek &&
+          document.documentElement.dataset.buiSpaceNative !== 'true'
+        ) {
+          lastTagAt = performance.now();
           tagSpaceDomStructure(document);
           syncMasterpieceDates();
         }
       });
+    };
+
+    const scheduleTag = (immediate = false) => {
+      if (
+        !spaceActive ||
+        spaceNativePeek ||
+        document.documentElement.dataset.buiSpaceNative === 'true'
+      ) {
+        return;
+      }
+      if (immediate) {
+        if (tagThrottleTimer !== null) {
+          window.clearTimeout(tagThrottleTimer);
+          tagThrottleTimer = null;
+        }
+        runTagPass();
+        return;
+      }
+      if (rafId !== null || tagThrottleTimer !== null) return;
+      const elapsed = performance.now() - lastTagAt;
+      if (elapsed >= TAG_THROTTLE_MS) {
+        runTagPass();
+      } else {
+        tagThrottleTimer = window.setTimeout(() => {
+          tagThrottleTimer = null;
+          if (
+            spaceActive &&
+            !spaceNativePeek &&
+            document.documentElement.dataset.buiSpaceNative !== 'true'
+          ) {
+            runTagPass();
+          }
+        }, TAG_THROTTLE_MS - elapsed);
+      }
     };
 
     const isOwnSpaceMutationNode = (node: Node): boolean =>
@@ -278,6 +327,10 @@ export default defineContentScript({
         window.removeEventListener('blur', stopSpacePreview);
         runtimeConnected = false;
       }
+      if (tagThrottleTimer !== null) {
+        window.clearTimeout(tagThrottleTimer);
+        tagThrottleTimer = null;
+      }
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
@@ -288,11 +341,14 @@ export default defineContentScript({
       spaceActive = active;
       spaceNativePeek = peek;
       hoverPreviewEnabled = hoverEnabled;
-      if (!active || peek || !hoverEnabled) {
-        stopSpacePreview();
-      }
-      if (active && !peek) {
-        scheduleTag();
+      if (!active || peek) {
+        disconnectRuntime();
+      } else {
+        if (!hoverEnabled) {
+          stopSpacePreview();
+        }
+        connectRuntime();
+        scheduleTag(true);
       }
     };
 
@@ -326,13 +382,18 @@ export default defineContentScript({
       const route = isPageEnabled(bridge.getState().currentUrl, store.settings.value);
       const shouldMount = route.pageId === 'space' && route.active;
       if (shouldMount) {
-        connectRuntime();
+        if (document.documentElement.dataset.buiSpaceNative !== 'true') {
+          connectRuntime();
+        } else {
+          disconnectRuntime();
+        }
         if (!mounted) {
           ui.mount();
           mounted = true;
         }
       } else {
         spaceActive = false;
+        spaceNativePeek = false;
         disconnectRuntime();
         if (mounted) {
           ui.remove();
@@ -349,7 +410,7 @@ export default defineContentScript({
       bridge.setState({ currentUrl: newUrl.href });
       syncMount();
       stopSpacePreview();
-      scheduleTag();
+      scheduleTag(true);
     });
 
     const onMediaChange = (e: MediaQueryListEvent) => {
@@ -359,6 +420,7 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       spaceActive = false;
+      spaceNativePeek = false;
       unsubSettings();
       disconnectRuntime();
       mediaQuery.removeEventListener('change', onMediaChange);

@@ -1,11 +1,17 @@
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import MomentsOverlay from '../entrypoints/moments.content/MomentsOverlay';
 import {
   buildMomentsStyleCss,
   clearMomentsItemTags,
   ensureMomentsStyleInjected,
   hasMomentsVideoTab,
   isMomentsDetailRoute,
+  markMomentsReadyIfHydrated,
   MOMENTS_COMMENTS_SHADOW_ATTR,
+  MOMENTS_HYDRATED_SELECTOR,
+  MOMENTS_READY_ATTR,
   MOMENTS_STYLE_ELEMENT_ID,
   readActiveMomentsTabLabel,
   removeMomentsCommentsShadowStyles,
@@ -15,10 +21,13 @@ import {
 } from '../src/adapters/moments/moments-adapter';
 
 afterEach(() => {
+  cleanup();
   document.body.innerHTML = '';
   document.head.innerHTML = '';
   document.documentElement.removeAttribute('data-bui-moments-native');
+  document.documentElement.removeAttribute('data-bui-native-peek');
   document.documentElement.removeAttribute('data-bui-moments-video-only');
+  document.documentElement.removeAttribute(MOMENTS_READY_ATTR);
 });
 
 describe('tagMomentsDomStructure & untagMomentsDomStructure', () => {
@@ -492,7 +501,7 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('[data-bui-moments-video-only="true"] [data-bui-moments-nonvideo="true"]');
     expect(css).toContain('[data-bui-moments-ad="true"]');
     expect(css).toContain(
-      ':is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item, .opus-detail__content, .bili-opus-view) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, [role="dialog"])',
+      ':is(.bili-dyn-publishing, .bili-dyn-up-list, .bili-dyn-list-tabs, .bili-dyn-item, .opus-detail__content, .bili-opus-view, .bili-modal, .vui_dialog) :is(.bili-modal, .vui_dialog, .vui_popover-content, .bili-dyn-more__menu, .bili-user-profile, .bili-user-profile-view, [role="dialog"])',
     );
     // Footer actions (转发 / 评论 / 点赞): clean backgroundless accent hover + icon micro-motion
     const actionHoverIdx = css.indexOf('.bili-dyn-action:hover {');
@@ -515,6 +524,66 @@ describe('buildMomentsStyleCss', () => {
     expect(css).toContain('.bili-dyn-card-link-common');
     expect(css).toContain('[class*="bili-dyn-card-"]:not(.bili-dyn-card-goods)');
     expect(css).toContain(':not(:is(.opus-detail__content, .bili-opus-view) *)');
+    // Pre-hydration opacity cloak, outer wrapper transparency, pre-member centering & skeleton glass
+    expect(css).toContain(
+      ':not([data-bui-moments-ready="true"]) body > :not(bili-glass-shell):not(bili-glass-moments-overlay):not(#bui-wallpaper-layer):not(script):not(style)',
+    );
+    expect(css).toContain('opacity: 0 !important');
+    expect(css).toContain('.bili-dyn-home > aside');
+    expect(css).toContain('.bili-dyn-version-control');
+    expect(css).toContain('.bili-dyn-home:not(:has(.bili-dyn-home--member))');
+    expect(css).toContain('[class*="item-skeleton"]');
+  });
+
+  it('gates Moments pre-hydration reveal via markMomentsReadyIfHydrated, tags bg skins synchronously, supports force failsafe, and cleans up on untag', () => {
+    expect(MOMENTS_READY_ATTR).toBe('data-bui-moments-ready');
+    expect(MOMENTS_HYDRATED_SELECTOR).toContain('.bili-dyn-publishing');
+    expect(MOMENTS_HYDRATED_SELECTOR).toContain('.bili-dyn-item');
+
+    // Empty #app stays cloaked
+    document.body.innerHTML = '<div id="app"></div>';
+    expect(markMomentsReadyIfHydrated(document)).toBe(false);
+    expect(document.documentElement.hasAttribute(MOMENTS_READY_ATTR)).toBe(false);
+
+    // Native Peek bypasses ready marking even when force=true
+    document.documentElement.dataset.buiMomentsNative = 'true';
+    expect(markMomentsReadyIfHydrated(document, true)).toBe(false);
+    expect(document.documentElement.hasAttribute(MOMENTS_READY_ATTR)).toBe(false);
+    document.documentElement.removeAttribute('data-bui-moments-native');
+
+    // Hydrating .bili-dyn-publishing + .bgc tags [data-bui-moments-bg="true"] synchronously and reveals
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="bgc" id="early-bgc"></div>
+        <div class="bili-dyn-home--member">
+          <main>
+            <div class="bili-dyn-publishing"></div>
+          </main>
+        </div>
+      </div>
+    `;
+    expect(markMomentsReadyIfHydrated(document)).toBe(true);
+    expect(document.getElementById('early-bgc')?.getAttribute('data-bui-moments-bg')).toBe('true');
+    expect(document.documentElement.dataset.buiMomentsReady).toBe('true');
+
+    // untagMomentsDomStructure cleans up data-bui-moments-ready
+    untagMomentsDomStructure(document);
+    expect(document.documentElement.hasAttribute(MOMENTS_READY_ATTR)).toBe(false);
+
+    // Hydrating .bili-dyn-item also triggers reveal
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="bili-dyn-item"></div>
+      </div>
+    `;
+    expect(markMomentsReadyIfHydrated(document)).toBe(true);
+    expect(document.documentElement.dataset.buiMomentsReady).toBe('true');
+    untagMomentsDomStructure(document);
+
+    // force=true failsafe reveals even when #app is empty
+    document.body.innerHTML = '<div id="app"></div>';
+    expect(markMomentsReadyIfHydrated(document, true)).toBe(true);
+    expect(document.documentElement.dataset.buiMomentsReady).toBe('true');
   });
 
   it('preserves data-bui-native-peek owned by another page while clearing it when owned by moments', () => {
@@ -665,5 +734,136 @@ describe('buildMomentsStyleCss', () => {
     expect(document.getElementById('direct-bgc')?.hasAttribute('data-bui-moments-bg')).toBe(false);
     expect(document.getElementById('nested-bgc')?.hasAttribute('data-bui-moments-bg')).toBe(false);
     expect(fixedBg.hasAttribute('data-bui-moments-bg')).toBe(false);
+  });
+
+  it('skips hidden publish button candidates, tags visible publish button & wrapper, and cleans data-bui-moments-pub-wrap', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing">
+        <div class="bili-dyn-publishing__footer">
+          <button type="button" id="hidden-pub-btn" style="display: none">发布</button>
+          <div class="bili-dyn-publishing__pub-wrap" id="visible-pub-wrap">
+            <button type="button" id="visible-pub-btn">发布</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document, { includeCommentsShadow: false });
+
+    expect(document.getElementById('hidden-pub-btn')?.hasAttribute('data-bui-moments-pub-btn')).toBe(false);
+    expect(document.getElementById('visible-pub-btn')?.getAttribute('data-bui-moments-pub-btn')).toBe('true');
+    expect(document.getElementById('visible-pub-wrap')?.getAttribute('data-bui-moments-pub-wrap')).toBe('true');
+
+    clearMomentsItemTags(document);
+    expect(document.getElementById('visible-pub-btn')?.hasAttribute('data-bui-moments-pub-btn')).toBe(false);
+    expect(document.getElementById('visible-pub-wrap')?.hasAttribute('data-bui-moments-pub-wrap')).toBe(false);
+
+    tagMomentsDomStructure(document, { includeCommentsShadow: false });
+    expect(document.getElementById('visible-pub-wrap')?.getAttribute('data-bui-moments-pub-wrap')).toBe('true');
+    untagMomentsDomStructure(document);
+    expect(document.getElementById('visible-pub-wrap')?.hasAttribute('data-bui-moments-pub-wrap')).toBe(false);
+  });
+
+  it('tags visible inline topic <input> in Step 1C while ignoring hidden inputs', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing" id="inline-composer">
+        <div class="bili-dyn-publishing__topic" id="inline-topic-row">
+          <div class="bili-topic-selector">
+            <div class="inline-topic-box" id="inline-topic-pill">
+              <i class="icon"></i>
+              <input type="text" id="inline-topic-input" placeholder="输入话题" />
+            </div>
+          </div>
+          <div class="bili-topic-selector">
+            <input type="hidden" id="hidden-topic-input" value="secret" />
+            <input type="text" id="display-none-input" style="display: none" />
+          </div>
+        </div>
+      </div>
+    `;
+
+    tagMomentsDomStructure(document, { includeCommentsShadow: false });
+
+    expect(document.getElementById('inline-topic-pill')?.getAttribute('data-bui-moments-topic-pill')).toBe('true');
+    expect(document.getElementById('inline-topic-row')?.getAttribute('data-bui-moments-topic-row')).toBe('true');
+    expect(document.getElementById('hidden-topic-input')?.hasAttribute('data-bui-moments-topic-pill')).toBe(
+      false,
+    );
+    expect(document.getElementById('display-none-input')?.hasAttribute('data-bui-moments-topic-pill')).toBe(
+      false,
+    );
+  });
+
+  it('tags horizontally-separate split composer footer siblings on the same row', () => {
+    document.body.innerHTML = `
+      <div class="bili-dyn-publishing" id="split-composer">
+        <div class="bili-rich-textarea" contenteditable="true"></div>
+        <div class="composer-left-tools" id="left-tools">
+          <button type="button" class="tool-btn">表情</button>
+        </div>
+        <div class="composer-right-pub" id="right-pub">
+          <button type="button" id="split-pub-btn">发布</button>
+        </div>
+      </div>
+    `;
+
+    const mockRect = (el: Element | null, rect: Partial<DOMRect>) => {
+      if (!el) return;
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        x: rect.left ?? 0,
+        y: rect.top ?? 0,
+        top: rect.top ?? 0,
+        left: rect.left ?? 0,
+        bottom: (rect.top ?? 0) + (rect.height ?? 0),
+        right: (rect.left ?? 0) + (rect.width ?? 0),
+        width: rect.width ?? 0,
+        height: rect.height ?? 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+    };
+
+    mockRect(document.getElementById('split-composer'), { top: 0, left: 0, width: 640, height: 180 });
+    mockRect(document.getElementById('left-tools'), { top: 130, left: 12, width: 200, height: 32 });
+    mockRect(document.getElementById('right-pub'), { top: 130, left: 520, width: 100, height: 32 });
+
+    tagMomentsDomStructure(document, { includeCommentsShadow: false });
+
+    expect(document.getElementById('right-pub')?.getAttribute('data-bui-moments-composer-footer')).toBe('true');
+    expect(document.getElementById('left-tools')?.getAttribute('data-bui-moments-composer-footer')).toBe('true');
+  });
+});
+
+describe('MomentsOverlay synchronous Native Peek', () => {
+  it('synchronously invokes onActiveChange, removes style on peek ON, and restores style on peek OFF', () => {
+    const onActiveChange = vi.fn();
+    const updateShadowTokens = vi.fn();
+    const { getByText } = render(
+      React.createElement(MomentsOverlay, {
+        currentUrl: 'https://t.bilibili.com/',
+        systemPrefersDark: false,
+        nativeTabLabel: '全部',
+        hasVideoTab: true,
+        isDetailRoute: false,
+        updateShadowTokens,
+        onActiveChange,
+      }),
+    );
+
+    expect(document.getElementById(MOMENTS_STYLE_ELEMENT_ID)).not.toBeNull();
+    expect(onActiveChange).toHaveBeenCalledWith(true, false);
+
+    onActiveChange.mockClear();
+    fireEvent.click(getByText('原版动态'));
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, true);
+    expect(document.documentElement.dataset.buiMomentsNative).toBe('true');
+    expect(document.getElementById(MOMENTS_STYLE_ELEMENT_ID)).toBeNull();
+
+    onActiveChange.mockClear();
+    fireEvent.click(getByText('返回沉浸流'));
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, false);
+    expect(document.documentElement.hasAttribute('data-bui-moments-native')).toBe(false);
+    expect(document.getElementById(MOMENTS_STYLE_ELEMENT_ID)).not.toBeNull();
   });
 });

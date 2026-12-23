@@ -96,6 +96,7 @@ export default function HomeFilterPanel({
               placeholder="最低播放量"
               onBlur={(e) => updateMinViews(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   updateMinViews(e.currentTarget.value);
@@ -115,6 +116,7 @@ export default function HomeFilterPanel({
               placeholder="最短时长(秒)"
               onBlur={(e) => updateMinDuration(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   updateMinDuration(e.currentTarget.value);
@@ -135,13 +137,14 @@ export default function HomeFilterPanel({
               placeholder="输入关键词按回车"
               onChange={(e) => setKeywordDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   addKeyword();
                 }
               }}
             />
-            <TextureButton variant="accent" size="md" className="bui-small-btn" onClick={addKeyword}>
+            <TextureButton variant="accent" size="md" onClick={addKeyword}>
               添加
             </TextureButton>
           </div>
@@ -174,6 +177,7 @@ export default function HomeFilterPanel({
               placeholder="输入 UP 主昵称"
               onChange={(e) => setUpDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   addBlockedUp();
@@ -183,7 +187,6 @@ export default function HomeFilterPanel({
             <TextureButton
               variant="accent"
               size="md"
-              className="bui-small-btn"
               onClick={addBlockedUp}
             >
               添加

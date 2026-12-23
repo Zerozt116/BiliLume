@@ -11,7 +11,7 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
   async main(ctx) {
     const store = useSettingsStore();
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');

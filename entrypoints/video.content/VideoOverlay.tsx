@@ -54,9 +54,11 @@ export default function VideoOverlay({
 
   useEffect(() => {
     if (isVideoActive) {
-      ensureVideoStyleInjected();
       if (!nativePeek) {
+        ensureVideoStyleInjected();
         tagVideoDomStructure(document);
+      } else {
+        document.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
       }
     } else {
       setNativePeek(false);
@@ -77,12 +79,16 @@ export default function VideoOverlay({
     if (next) {
       document.documentElement.dataset.buiVideoNative = 'true';
       document.documentElement.dataset.buiNativePeek = 'true';
+      onActiveChange(isVideoActive, next, settings.features.videoAutoWidescreen);
+      document.getElementById(VIDEO_STYLE_ELEMENT_ID)?.remove();
       clearVideoHeaderClearance(document);
       clearVideoClutterTags(document);
       removeVideoCommentsShadowStyles(document);
     } else {
       document.documentElement.removeAttribute('data-bui-video-native');
       document.documentElement.removeAttribute('data-bui-native-peek');
+      onActiveChange(isVideoActive, next, settings.features.videoAutoWidescreen);
+      ensureVideoStyleInjected();
       tagVideoDomStructure(document);
     }
   };

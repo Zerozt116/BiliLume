@@ -1,4 +1,7 @@
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import VideoOverlay from '../entrypoints/video.content/VideoOverlay';
 import {
   buildVideoStyleCss,
   clearVideoHeaderClearance,
@@ -13,12 +16,18 @@ import {
   VIDEO_HEADER_MIN_H_VAR,
   VIDEO_STYLE_ELEMENT_ID,
 } from '../src/adapters/video/video-adapter';
-import { findCommentsHostInComposedPath } from '../src/utils/comments-shadow';
+import {
+  findCommentsHostInComposedPath,
+  findNearestCommentShadowHostInComposedPath,
+  injectCommentsShadowStyles,
+} from '../src/utils/comments-shadow';
 
 afterEach(() => {
+  cleanup();
   document.body.innerHTML = '';
   document.head.innerHTML = '';
   document.documentElement.removeAttribute('data-bui-video-native');
+  document.documentElement.removeAttribute('data-bui-native-peek');
   document.documentElement.style.removeProperty(VIDEO_HEADER_MIN_H_VAR);
   document.body.className = '';
 });
@@ -231,6 +240,39 @@ describe('tryTriggerAutoWidescreen', () => {
     expect(tryTriggerAutoWidescreen(document)).toBe('already-wide');
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  it('clicks .squirtle-video-widescreen fallback and skips when document.fullscreenElement is active', () => {
+    document.body.innerHTML = `
+      <div id="bilibili-player">
+        <div class="bpx-player-container" data-screen="normal">
+          <button class="squirtle-video-widescreen" type="button">Wide</button>
+        </div>
+      </div>
+    `;
+    const btn = document.querySelector('.squirtle-video-widescreen') as HTMLButtonElement;
+    const onClick = vi.fn();
+    btn.addEventListener('click', onClick);
+
+    expect(tryTriggerAutoWidescreen(document)).toBe('triggered');
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    const player = document.getElementById('bilibili-player') as HTMLElement;
+    const prevDescriptor = Object.getOwnPropertyDescriptor(document, 'fullscreenElement');
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => player,
+    });
+    try {
+      expect(tryTriggerAutoWidescreen(document)).toBe('already-wide');
+      expect(onClick).toHaveBeenCalledTimes(1);
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(document, 'fullscreenElement', prevDescriptor);
+      } else {
+        delete (document as unknown as Record<string, unknown>).fullscreenElement;
+      }
+    }
+  });
 });
 
 describe('buildVideoStyleCss', () => {
@@ -276,6 +318,42 @@ describe('buildVideoStyleCss', () => {
     expect(css).toContain(
       ':is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1) :is(.video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1)',
     );
+    expect(css).toContain('#v_desc, .video-desc-container, #v_tag, .video-tag-container');
+    expect(css).toContain(
+      '.membersinfo-upcard-wrap, .video-pod, #multi_page, .multi-page-v1, .base-video-sections-v1, .action-list-container, .playlist-video-action-list-container, .recommend-list-v1, .recommend-list-container',
+    );
+    const firstResetIdx = css.indexOf('/* Prevent nested backdrop-filter');
+    const firstResetEnd = css.indexOf('}', firstResetIdx);
+    const firstResetBlock = css.slice(firstResetIdx, firstResetEnd);
+    expect(firstResetBlock.indexOf('-webkit-backdrop-filter: none !important')).toBeGreaterThan(-1);
+    expect(firstResetBlock.indexOf('-webkit-backdrop-filter: none !important')).toBeLessThan(
+      firstResetBlock.indexOf('backdrop-filter: none !important'),
+    );
+    const secondResetIdx = css.lastIndexOf(':is(.vui_popover-content, .van-popover');
+    const secondResetEnd = css.indexOf('}', secondResetIdx);
+    const secondResetBlock = css.slice(secondResetIdx, secondResetEnd);
+    expect(secondResetBlock.indexOf('-webkit-backdrop-filter: none !important')).toBeGreaterThan(-1);
+    expect(secondResetBlock.indexOf('-webkit-backdrop-filter: none !important')).toBeLessThan(
+      secondResetBlock.indexOf('backdrop-filter: none !important'),
+    );
+  });
+
+  it('never emits width, height, padding, or position geometry overrides on #playerWrap, #bilibili-player, or .bpx-player-container', () => {
+    const css = buildVideoStyleCss();
+    const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+    const playerTargetRe = /(?:#playerWrap|#bilibili-player|\.bpx-player-container)(?:[:\[.#][^\s,>+~]*)?$/;
+    const forbiddenGeometryRe = /(?:^|;)\s*(?:width|height|padding(?:-(?:top|right|bottom|left))?|position)\s*:/i;
+
+    let match: RegExpExecArray | null;
+    while ((match = ruleRe.exec(css)) !== null) {
+      const selectorText = match[1] ?? '';
+      const body = match[2] ?? '';
+      const selectors = selectorText.split(',').map((s) => s.trim());
+      const targetsPlayerContainer = selectors.some((sel) => playerTargetRe.test(sel));
+      if (targetsPlayerContainer) {
+        expect(body).not.toMatch(forbiddenGeometryRe);
+      }
+    }
   });
 
   it('preserves data-bui-native-peek owned by Homepage or Library when untagVideoDomStructure runs', () => {
@@ -374,5 +452,137 @@ describe('syncVideoHeaderClearance (widescreen author panel clearance)', () => {
     expect(onResize).toHaveBeenCalledTimes(5);
 
     window.removeEventListener('resize', onResize);
+  });
+});
+
+describe('comments-shadow depth limit, heuristics, and nearest shadow host lookup', () => {
+  it('enforces MAX_SHADOW_DEPTH (6), matches heuristic bili-* hosts, and skips excluded leaf controls', () => {
+    const root = document.createElement('bili-comments');
+    let currentShadow = root.attachShadow({ mode: 'open' });
+    const chainShadows: ShadowRoot[] = [currentShadow];
+
+    // Create nested shadow hosts from depth 1 through depth 7
+    for (let depth = 1; depth <= 7; depth += 1) {
+      const host = document.createElement(depth >= 6 ? 'bili-popover' : 'bili-comment-thread-renderer');
+      const shadow = host.attachShadow({ mode: 'open' });
+      currentShadow.appendChild(host);
+      chainShadows.push(shadow);
+      currentShadow = shadow;
+    }
+
+    // Heuristic bili-* hosts and excluded leaf controls attached at depth 1
+    const emotePanel = document.createElement('bili-custom-emote-panel');
+    const emoteShadow = emotePanel.attachShadow({ mode: 'open' });
+    const userCard = document.createElement('bili-custom-user-card-v2');
+    const userCardShadow = userCard.attachShadow({ mode: 'open' });
+    const dropdown = document.createElement('bili-custom-dropdown');
+    const dropdownShadow = dropdown.attachShadow({ mode: 'open' });
+
+    const excludedBtn = document.createElement('bili-emoji-button');
+    const excludedBtnShadow = excludedBtn.attachShadow({ mode: 'open' });
+    const excludedIcon = document.createElement('bili-menu-icon');
+    const excludedIconShadow = excludedIcon.attachShadow({ mode: 'open' });
+    const excludedAvatar = document.createElement('bili-user-avatar');
+    const excludedAvatarShadow = excludedAvatar.attachShadow({ mode: 'open' });
+
+    chainShadows[0]?.append(emotePanel, userCard, dropdown, excludedBtn, excludedIcon, excludedAvatar);
+    document.body.appendChild(root);
+
+    injectCommentsShadowStyles(document, COMMENTS_SHADOW_STYLE_ATTR);
+
+    // Depth 0..6 receive injected style; depth 7 is past MAX_SHADOW_DEPTH
+    expect(chainShadows[6]?.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)).not.toBeNull();
+    expect(chainShadows[7]?.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)).toBeNull();
+
+    // Heuristic matches
+    expect(emoteShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)?.textContent).toContain(
+      '#tabs',
+    );
+    expect(userCardShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)?.textContent).toContain(
+      '#card',
+    );
+    expect(dropdownShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}="true"]`)?.textContent).toContain(
+      '#popover',
+    );
+
+    // Excluded leaf controls never receive injected shadow CSS
+    expect(excludedBtnShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(excludedIconShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+    expect(excludedAvatarShadow.querySelector(`style[${COMMENTS_SHADOW_STYLE_ATTR}]`)).toBeNull();
+  });
+
+  it('findNearestCommentShadowHostInComposedPath returns innermost open-shadow comment host and falls back to <bili-comments>', () => {
+    const commentsEl = document.createElement('bili-comments');
+    commentsEl.attachShadow({ mode: 'open' });
+    const boxEl = document.createElement('bili-comment-box');
+    boxEl.attachShadow({ mode: 'open' });
+    const emojiEl = document.createElement('bili-comment-emoji-picker');
+    emojiEl.attachShadow({ mode: 'open' });
+    const leafBtn = document.createElement('bili-text-button');
+    leafBtn.attachShadow({ mode: 'open' });
+    const innerSpan = document.createElement('span');
+    const outsideEl = document.createElement('bili-popover');
+    outsideEl.attachShadow({ mode: 'open' });
+
+    expect(
+      findNearestCommentShadowHostInComposedPath({
+        composedPath: () => [innerSpan, emojiEl, boxEl, commentsEl],
+      } as unknown as Event),
+    ).toBe(emojiEl);
+
+    // Skips excluded leaf control and returns enclosing box host
+    expect(
+      findNearestCommentShadowHostInComposedPath({
+        composedPath: () => [innerSpan, leafBtn, boxEl, commentsEl],
+      } as unknown as Event),
+    ).toBe(boxEl);
+
+    // Falls back to <bili-comments> when no inner open-shadow host is in path
+    expect(
+      findNearestCommentShadowHostInComposedPath({
+        composedPath: () => [innerSpan, commentsEl],
+      } as unknown as Event),
+    ).toBe(commentsEl);
+
+    // Returns null outside <bili-comments>
+    expect(
+      findNearestCommentShadowHostInComposedPath({
+        composedPath: () => [innerSpan, outsideEl, document.body],
+      } as unknown as Event),
+    ).toBeNull();
+  });
+});
+
+describe('VideoOverlay synchronous Native Peek', () => {
+  it('synchronously invokes onActiveChange, removes style on peek ON, and restores style on peek OFF', () => {
+    const onActiveChange = vi.fn();
+    const updateShadowTokens = vi.fn();
+    const { getByRole } = render(
+      React.createElement(VideoOverlay, {
+        currentUrl: 'https://www.bilibili.com/video/BV1xx411c7mD',
+        isFullscreen: false,
+        systemPrefersDark: false,
+        updateShadowTokens,
+        onActiveChange,
+      }),
+    );
+
+    expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).not.toBeNull();
+    expect(onActiveChange).toHaveBeenCalledWith(true, false, expect.any(Boolean));
+
+    onActiveChange.mockClear();
+    const peekBtn = getByRole('button');
+    fireEvent.click(peekBtn);
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, true, expect.any(Boolean));
+    expect(document.documentElement.dataset.buiVideoNative).toBe('true');
+    expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).toBeNull();
+
+    onActiveChange.mockClear();
+    fireEvent.click(peekBtn);
+
+    expect(onActiveChange).toHaveBeenCalledWith(true, false, expect.any(Boolean));
+    expect(document.documentElement.hasAttribute('data-bui-video-native')).toBe(false);
+    expect(document.getElementById(VIDEO_STYLE_ELEMENT_ID)).not.toBeNull();
   });
 });

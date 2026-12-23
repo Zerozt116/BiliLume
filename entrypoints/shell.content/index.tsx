@@ -3,7 +3,7 @@ import { buildShadowTokenCss } from '../../src/theme/tokens';
 import { isPlayerFullscreen } from '../../src/utils/dom';
 import { createReactShadowBridge } from '../../src/utils/react-shadow-ui';
 import App from './App';
-import './style.css';
+import shellCss from './style.css?inline';
 
 export default defineContentScript({
   matches: [
@@ -13,10 +13,10 @@ export default defineContentScript({
     '*://search.bilibili.com/*',
   ],
   runAt: 'document_end',
-  cssInjectionMode: 'ui',
+  cssInjectionMode: 'manual',
   async main(ctx) {
     const store = useSettingsStore({ includeWallpaper: true });
-    await store.ready();
+    void store.ready();
     if (ctx.isInvalid) return;
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -34,6 +34,7 @@ export default defineContentScript({
       name: 'bili-glass-shell',
       position: 'overlay',
       zIndex: 2147483000,
+      css: shellCss.replaceAll(':root', ':host'),
       isolateEvents: true,
       onMount(container, shadow) {
         return bridge.mountRoot(

@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MomentsOverlay from '../entrypoints/moments.content/MomentsOverlay';
+import PopupApp from '../entrypoints/popup/App';
 import TopCapsuleBar from '../entrypoints/shell.content/components/TopCapsuleBar';
 import SpaceOverlay from '../entrypoints/space.content/SpaceOverlay';
 import VideoOverlay from '../entrypoints/video.content/VideoOverlay';
-import { __resetSettingsStoreForTests } from '../src/stores/settings';
+import { __resetSettingsStoreForTests, SETTINGS_STORAGE_KEY } from '../src/stores/settings';
 import { DEFAULT_SETTINGS } from '../src/stores/settings-schema';
 import { installShadowEditableKeyGuard } from '../src/utils/dom';
 import { createReactShadowBridge } from '../src/utils/react-shadow-ui';
@@ -203,5 +204,43 @@ describe('createReactShadowBridge & Overlay Native Peek lifecycles', () => {
     fireEvent.click(space.getByText('原版空间').closest('button')!);
     expect(document.documentElement.dataset.buiSpaceNative).toBe('true');
     space.unmount();
+  });
+});
+
+describe('PopupApp dark mode theme & document sync', () => {
+  it('applies light --bui-text-1 on .popup-wrap and syncs document colorScheme and body color in dark mode', async () => {
+    const darkSettings = {
+      ...DEFAULT_SETTINGS,
+      theme: {
+        ...DEFAULT_SETTINGS.theme,
+        mode: 'dark' as const,
+      },
+    };
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({ [SETTINGS_STORAGE_KEY]: darkSettings }),
+          set: vi.fn().mockResolvedValue(undefined),
+          remove: vi.fn().mockResolvedValue(undefined),
+        },
+        onChanged: { addListener: vi.fn() },
+      },
+    });
+
+    const { container, unmount } = render(<PopupApp />);
+
+    await waitFor(() => {
+      const wrap = container.querySelector('.popup-wrap') as HTMLElement | null;
+      expect(wrap).not.toBeNull();
+      expect(wrap?.style.getPropertyValue('--bui-text-1')).toBe('#F1F5F9');
+      expect(document.documentElement.style.colorScheme).toBe('dark');
+      expect(document.body.style.background).toBe('#0D1017');
+      expect(document.body.style.color).toBe('#F1F5F9');
+    });
+
+    unmount();
+    expect(document.documentElement.style.colorScheme).toBe('');
+    expect(document.body.style.background).toBe('');
+    expect(document.body.style.color).toBe('');
   });
 });
