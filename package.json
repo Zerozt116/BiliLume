@@ -1,6 +1,6 @@
 {
   "name": "bililume",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "BiliLume — 浮光毛玻璃 + 三段式顶部胶囊 + OKLCH 自定义主题色 Bilibili 界面美化浏览器扩展",
